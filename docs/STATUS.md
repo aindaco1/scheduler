@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated October 28, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
+Updated December 5, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
 
 ## Scope and license
 
@@ -10,9 +10,13 @@ The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz
 
 ## Release verification
 
+### Version 1.0.10 — December 5
+
+This maintenance release covers dependency PRs #30 through #40 and the December WebSocket and Addressable advisory fixes. The [release evidence](release-evidence/release-1.0.10-2026-12-05.md) records local, CI, deployment and recipient verification.
+
 ### Version 1.0.9 — October 28: dependency updates and header accessibility
 
-[1.0.9](https://github.com/aindaco1/scheduler/releases/tag/v1.0.9) is deployed at
+[1.0.9](https://github.com/aindaco1/scheduler/releases/tag/v1.0.9) was deployed at
 [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). It includes
 all ten merged dependency PRs and the header accessible-name repair. Existing
 settings, credentials and the Durable Object namespace are unchanged.
@@ -645,7 +649,7 @@ The 1.0 release review does not send new invitations or change production settin
 
 The app is self-hosted per owner, not a multi-tenant SaaS. Upstream Google OAuth is in production mode for the personal deployment, but the app is not verified for public multi-user distribution. Zoom uses the owner's private local-test app rather than a public Marketplace listing. New forks supply their own credentials and approval setup.
 
-Proton currently blocks time through its Google subscription and inherits that refresh delay. Direct Proton remains a separate phase 2 feasibility task. External calendar edits can race a booking across providers; fresh final reads reduce but cannot eliminate that risk. Formal screen-reader/native-speaker approval, independent penetration testing and a recovery drill are not claimed; see [quality boundaries](QUALITY.md).
+Proton currently blocks time through its Google subscription and inherits that refresh delay. Direct Proton remains a separate phase 2 feasibility task. External calendar edits can race a booking across providers; fresh final reads reduce but cannot eliminate that risk. The [isolated restore and quarantine drill](release-evidence/security-audit-1.0.1-2026-09-10.md) used synthetic state. Formal screen-reader and native-speaker approval and independent penetration testing remain open. See [quality boundaries](QUALITY.md).
 
 ## Documentation follow-up
 
