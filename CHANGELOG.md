@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.10 — 2026-12-05
+
+- Upgrade the CalDAV client used for iCloud calendar discovery and conflict checks to tsdav 2.5.2. Existing installations keep their saved connections, booking settings and database.
+- Resolve development dependency advisories in both Miniflare installations with ws 8.23.0 and in the Jekyll build with Addressable 2.10.0. [WebSocket advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) · [Addressable advisories](https://github.com/sporkmonger/addressable/security/advisories)
+- Incorporate the November and December tooling updates through Wrangler 4.169.1, Sharp 0.35.6, Playwright 1.65.1, axe-core 4.14.1, Sass 1.108.2, Prettier 3.10.1, Node types 26.6.11 and the SHA-pinned Ruby setup action 1.346.0.
+- Provide a downloadable checkout with both pinned Dust Wave repositories. [Release and upgrade instructions](docs/FORKING.md#local-development-and-upgrades)
+
 ## 1.0.9 — 2026-10-28
 
 - Let the header home link use its visible brand/Scheduler text or logo alt text

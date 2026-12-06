@@ -2,7 +2,7 @@
 
 An open-source, self-hosted meeting scheduler for one person. Guests choose a meeting type, a place or video call, and an available time. Confirmed meetings are added to your main Google calendar automatically.
 
-**Version 1.0.9 · [MIT license](LICENSE) · [Release notes](CHANGELOG.md)**
+**Version 1.0.10 · [MIT license](LICENSE) · [Release notes](CHANGELOG.md)**
 
 [See the booking page](https://scheduler.dustwave.xyz/alonso).
 
@@ -32,7 +32,7 @@ You'll need Git, Node.js 24 or later, Ruby 3.1 or later with Bundler, a Cloudfla
    npx playwright install chromium
    ```
 
-   If you already cloned it, run `git submodule update --init --recursive`. GitHub's automatic source ZIP does not include submodule contents; use the recursive clone.
+   If you already cloned it, run `git submodule update --init --recursive`. For an exact copy of the release, download [the complete v1.0.10 checkout](https://github.com/aindaco1/scheduler/releases/download/v1.0.10/scheduler-1.0.10.tar.gz). It includes both pinned repositories and their Git metadata. Extract it, enter `scheduler-1.0.10` and run the install commands above starting at `npm ci`. GitHub’s automatic source archives omit submodule contents.
 
 2. **Configure your own public identity before deploying.** Create a Turnstile widget for your hostname, then replace the sample values:
 
