@@ -12,7 +12,14 @@ The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz
 
 ### Version 1.0.10 — December 5
 
-This maintenance release covers dependency PRs #30 through #40 and the December WebSocket and Addressable advisory fixes. The [release evidence](release-evidence/release-1.0.10-2026-12-05.md) records local, CI, deployment and recipient verification.
+[Scheduler 1.0.10](https://github.com/aindaco1/scheduler/releases/tag/v1.0.10) covers dependency PRs #30 through #40 and patches the WebSocket and Addressable advisories. The release download includes both pinned Dust Wave submodules.
+
+- **Local.** All deterministic checks and both dependency audits passed. The local live Jev attempt ended without an evaluation.
+- **CI.** Trusted main passed the full check on release source `9766212ba07cdf62e7188126fb61b08aa3ee5749`, including all 40 Jev controls and zero blocking findings. [Release CI](https://github.com/aindaco1/scheduler/actions/runs/47612827789)
+- **Deployment.** Worker `b15ec20c-ed51-48c5-8b00-4f02502341d5` received 100% of traffic. All 24 live route checks, 15 asset hashes and five read-only availability queries passed.
+- **Provider and recipient.** Live calendar reads succeeded for both video types and all three in-person locations. Calendar writes, invitations, notification delivery and recipient receipt were not retested.
+
+See the [deployment and package record](release-evidence/release-1.0.10-2026-12-05.md) for the archive checksum, CI runs, previous Worker and verification scope.
 
 ### Version 1.0.9 — October 28: dependency updates and header accessibility
 
