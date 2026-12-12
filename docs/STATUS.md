@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 5, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
+Updated December 12, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
 
 ## Scope and license
 
@@ -9,6 +9,13 @@ Version 1.0.0 is the first stable release for one owner, under the [MIT license]
 The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). Google owns new events and attendee invitations; selected Google and direct iCloud calendars block time. Availability respects Busy/Free settings, per-location hours, defaults and overrides, blackouts and booking boundaries. English is always available and Spanish can be enabled in Settings.
 
 ## Release verification
+
+### December 12 — unreleased CI and tooling updates
+
+- **Local.** The combined changes from PRs #42–44 passed both dependency audits and every deterministic stage of `npm run check`, including 268 Worker tests. Local Jev returned no answers and the command exited 2.
+- **CI.** All three [individual PR checks](release-evidence/ci-maintenance-2026-12-12.md) passed the offline suite. The [combined workflow run](https://github.com/aindaco1/scheduler/actions/runs/49027828526) records the separate live Jev result for `5e1c75a`.
+- **Deployment.** Wrangler packaged the Worker in a dry run. This maintenance did not deploy a release.
+- **Provider and recipient.** Calendar and email checks used fixtures. No live bookings, invitations or email delivery tests took place.
 
 ### Version 1.0.10 — December 5
 
