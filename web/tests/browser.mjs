@@ -1,3 +1,4 @@
+import { auditPage } from "./accessibility.mjs";
 // Isolated browser acceptance. Every API and Turnstile request is a fixture;
 // this test never authenticates with or writes to a real calendar provider.
 import { chromium } from "@playwright/test";
@@ -287,21 +288,7 @@ async function apiFixture(route) {
 }
 await context.route("**/api/**", apiFixture);
 async function axe(name) {
-  await page.addScriptTag({
-    path: resolve("node_modules/axe-core/axe.min.js"),
-  });
-  const violations = await page.evaluate(async () => {
-    const result = await window.axe.run(document, {
-      runOnly: {
-        type: "tag",
-        values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
-      },
-    });
-    return result.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => n.html),
-    }));
-  });
+  const violations = await auditPage(page);
   assert.deepEqual(violations, [], `${name}: ${JSON.stringify(violations)}`);
 }
 try {
