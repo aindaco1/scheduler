@@ -1,3 +1,4 @@
+import { auditPage } from "./accessibility.mjs";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { responsiveLayoutIssues } from "./responsive-public.mjs";
@@ -26,7 +27,6 @@ export async function checkResponsiveAdmin(
     for (const locale of ["en", "es"]) {
       await page.goto(base + (locale === "es" ? "/es" : "") + "/admin/");
       await page.locator("#admin-tabs").waitFor();
-      await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
       for (const width of [320, 390, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({
@@ -203,9 +203,7 @@ export async function checkResponsiveAdmin(
           checks.push(result);
         }
         await selectTab("types");
-        const violations = await page.evaluate(
-          async () => (await axe.run()).violations,
-        );
+        const violations = await auditPage(page, { allRules: true });
         assert.deepEqual(violations, [], `${locale}/${width}: axe findings`);
       }
     }

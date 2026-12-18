@@ -1,3 +1,4 @@
+import { auditPage } from "./accessibility.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
@@ -426,17 +427,7 @@ export async function checkSettingsEnhancements(
         "Otros",
       ],
     );
-    await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
-    const violations = await page.evaluate(async () =>
-      (
-        await window.axe.run(document, {
-          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
-        })
-      ).violations.map(({ id, nodes }) => ({
-        id,
-        nodes: nodes.map((node) => node.html),
-      })),
-    );
+    const violations = await auditPage(page);
     assert.deepEqual(violations, []);
     assert.equal(
       await page.evaluate(
@@ -520,8 +511,7 @@ export async function checkSettingsEnhancements(
     await page
       .locator("[data-booking-page]")
       .screenshot({ path: "work/frontend/booking-page-active-desktop.png" });
-    await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
-    assert.deepEqual((await page.evaluate(() => axe.run())).violations, []);
+    assert.deepEqual(await auditPage(page, { allRules: true }), []);
     const visitor = await context.newPage();
     for (const [path, label] of [
       [bookingPath, "Not accepting bookings right now"],

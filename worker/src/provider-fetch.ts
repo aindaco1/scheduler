@@ -53,5 +53,10 @@ export function fetchProvider(
         headers: response.headers,
       });
     },
+  }).catch((error: unknown) => {
+    // Worker Core propagates the deadline's abort reason even if the reader also failed.
+    if (error instanceof Error && error.name === "AbortError")
+      throw new AppError("provider_unavailable", 503, true);
+    throw error;
   });
 }

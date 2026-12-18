@@ -1,3 +1,4 @@
+import { auditPage } from "./accessibility.mjs";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 
@@ -214,20 +215,10 @@ export async function checkResponsivePublic(
       () => (document.documentElement.style.fontSize = "200%"),
     );
     await review(step + "-200-percent", "#main", true);
-    await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
-    const violations = await page.evaluate(async () =>
-      (
-        await axe.run(document, {
-          runOnly: {
-            type: "tag",
-            values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
-          },
-        })
-      ).violations.map((violation) => ({
-        issue: violation.id,
-        selectors: violation.nodes.map((node) => node.target),
-      })),
-    );
+    const violations = (await auditPage(page)).map(({ id, failures }) => ({
+      issue: id,
+      selectors: failures.map((node) => node.target),
+    }));
     checks.at(-1).issues.push(...violations);
     await page.evaluate(() => (document.documentElement.style.fontSize = ""));
   };

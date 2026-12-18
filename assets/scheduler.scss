@@ -1320,3 +1320,10 @@ legend {
   margin-top: 1rem;
   align-items: start;
 }
+
+// Keep compact controls readable on touch devices and at larger text sizes.
+@media (max-width: 767px), (any-pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: max(16px, 1rem) !important;
+  }
+}
