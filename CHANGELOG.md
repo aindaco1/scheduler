@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.11 — 2026-12-17
 
 - Share axe checks across five browser suites, keep touch inputs readable and preserve the scheduler’s provider timeout response when upgrading Platform to 0.72.0.
 
