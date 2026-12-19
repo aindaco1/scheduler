@@ -129,7 +129,10 @@ function renderSlots() {
       url: meetingUrl(location.origin, bookingPath, type.id),
     }, {
       icons: "/assets/build/share-icons.svg", compact: true,
-      image: { brand: config.settings.name, background: "#101215", src: "/assets/social/preview-v1.png" },
+      image: {
+        brand: config.settings.name, title: local(type.name), layout: "center",
+        background: "#101215", ink: "#f7f4ee", src: "/assets/social/preview-v1.png",
+      },
       destinations: ["email", "linkedin", "bluesky", "x", "threads", "instagram", "facebook"],
     });
   }
