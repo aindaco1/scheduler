@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import * as sass from "sass";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { readProject } from "./project-config.mjs";
 import { execFileSync } from "node:child_process";
@@ -8,6 +8,9 @@ import { buildSocialAssets } from "./build-social-assets.mjs";
 
 await rm("assets/build", { recursive: true, force: true });
 await mkdir("assets/build", { recursive: true });
+for (const file of ["share-icons.svg", "share-bar.css", "share-links-browser.js", "share-bar-browser.js"]) {
+  await copyFile("shared/dust-wave-platform/packages/site-shell/src/" + file, "assets/build/" + file);
+}
 const { site } = await readProject();
 await buildSocialAssets();
 await writeFile("_data/deployment.json", JSON.stringify(site));
