@@ -1,3 +1,4 @@
+import { meetingUrl } from "../worker/src/meeting-links";
 import type { MeetingType } from "../worker/src/model";
 import {
   api,
@@ -115,6 +116,26 @@ function renderSlots() {
   );
   app.innerHTML = `<div class="booking-layout">${sidebar()}<section class="booking-panel"><p class="step-label">${t("Step 1 of 2", "Paso 1 de 2")}</p><h2>${t("Find a time that works", "Encuentra tu momento")}</h2>${type.mode === "in-person" ? `<label class="field">${t("Where should we meet?", "¿Dónde nos reunimos?")}<select data-location required><option value="">${t("Choose a location", "Elige un lugar")}</option>${places.map((l) => `<option value="${esc(l.id)}" ${locationId === l.id ? "selected" : ""}>${esc(local(l.name))}</option>`).join("")}</select></label><p class="help-text" data-address></p>` : ""}${type.mode === "in-person" ? `<div class="empty-state" data-place-prompt>${places.length ? t("Choose a place to see its available times.", "Elige un lugar para ver sus horarios disponibles.") : t("No in-person locations are available yet.", "Aún no hay lugares disponibles para reuniones presenciales.")}</div>` : ""}<div data-picker></div></section></div>`;
   bindBack();
+  // Only share a public meeting type. Picker state and booking details stay local.
+  const share = (window as Window & {
+    DustWaveShareBar?: { mount(host: HTMLElement, data: { title: string; url: string }, options: object): void };
+  }).DustWaveShareBar;
+  if (share && type.enabled && config.settings.enabled && config.ready) {
+    const host = document.createElement("div");
+    host.className = "meeting-share";
+    $(".booking-sidebar", app).append(host);
+    share.mount(host, {
+      title: local(type.name) + " · " + config.settings.name,
+      url: meetingUrl(location.origin, bookingPath, type.id),
+    }, {
+      icons: "/assets/build/share-icons.svg", compact: true,
+      image: {
+        brand: config.settings.name, title: local(type.name), layout: "center",
+        background: "#101215", ink: "#f7f4ee", src: "/assets/social/preview-v1.png",
+      },
+      destinations: ["email", "linkedin", "bluesky", "x", "threads", "instagram", "facebook"],
+    });
+  }
   if (type.mode === "in-person")
     $<HTMLSelectElement>("[data-location]", app).addEventListener(
       "change",

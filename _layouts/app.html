@@ -30,6 +30,11 @@
     <link rel="icon" href="/assets/icon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/assets/social/apple-touch-icon-v1.png" sizes="180x180" />
     <link rel="stylesheet" href="{{ site.data.build.css }}" />
+    {% if page.app == 'booking' %}
+    <link rel="stylesheet" href="/assets/build/share-bar.css" />
+    <script defer src="/assets/build/share-links-browser.js"></script>
+    <script defer src="/assets/build/share-bar-browser.js"></script>
+    {% endif %}
     <script type="module" src="{{ site.data.build[page.app] }}"></script>
   </head>
   <body data-app="{{ page.app }}" data-booking-path="{% if page.lang == 'es' %}/es{% endif %}/{{ site.data.deployment.slug }}">

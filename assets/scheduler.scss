@@ -1327,3 +1327,15 @@ legend {
     font-size: max(16px, 1rem) !important;
   }
 }
+
+.meeting-share {
+  --share-surface: var(--surface);
+  --share-radius: .75rem;
+  --share-corner: 1.25rem;
+  --share-action: var(--action);
+  --share-on-action: var(--on-action);
+  --share-weight: 680;
+  --share-ink: var(--ink);
+  margin-top: 1rem;
+  [data-share-open] { background: transparent; color: inherit; border: 1px solid var(--strong); border-radius: .75rem; padding: .5rem 1rem; }
+}
