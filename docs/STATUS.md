@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 12, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
+Updated December 19, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
 
 ## Scope and license
 
@@ -9,6 +9,10 @@ Version 1.0.0 is the first stable release for one owner, under the [MIT license]
 The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). Google owns new events and attendee invitations; selected Google and direct iCloud calendars block time. Availability respects Busy/Free settings, per-location hours, defaults and overrides, blackouts and booking boundaries. English is always available and Spanish can be enabled in Settings.
 
 ## Release verification
+
+### December 17 — unreleased Platform upgrade
+
+Local `npm run check:offline` passed with Platform 0.72.0. This includes the browser suites, provider timeout regression and Worker dry run. The evaluation protocol digest now reflects Test Core’s inclusive decimal threshold. No live evaluation, delivery or deployment was performed.
 
 ### December 12 — unreleased CI and tooling updates
 
@@ -674,3 +678,7 @@ Documentation validation passed: local links and heading anchors across 21 Markd
 ## November 16 dependency maintenance
 
 The dependency and Ruby advisory repair is documented in [CI maintenance evidence](release-evidence/ci-maintenance-2026-11-16.md). Local offline checks and dependency audits passed; current GitHub Actions establish CI and live Jev results separately. This maintenance does not deploy a new Worker or renew actual calendar/email provider acceptance.
+
+## Public meeting sharing
+
+Platform 0.76.1 provides compact sharing in the slot picker for an enabled meeting type. English and Spanish links keep only the localized booking path and type. The guest form, management links and administrator tools remain separate.

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.11 — 2026-12-17
+
+- Share axe checks across five browser suites, keep touch inputs readable and preserve the scheduler’s provider timeout response when upgrading Platform to 0.72.0.
 
 - Update the pinned GitHub Actions for Node setup to 7.2.0 and Ruby setup to 1.348.0. Update Playwright to 1.65.2, Prettier to 3.10.2 and Wrangler to 4.171.1.
 

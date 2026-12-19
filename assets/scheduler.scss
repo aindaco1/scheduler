@@ -1320,3 +1320,22 @@ legend {
   margin-top: 1rem;
   align-items: start;
 }
+
+// Keep compact controls readable on touch devices and at larger text sizes.
+@media (max-width: 767px), (any-pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: max(16px, 1rem) !important;
+  }
+}
+
+.meeting-share {
+  --share-surface: var(--surface);
+  --share-radius: .75rem;
+  --share-corner: 1.25rem;
+  --share-action: var(--action);
+  --share-on-action: var(--on-action);
+  --share-weight: 680;
+  --share-ink: var(--ink);
+  margin-top: 1rem;
+  [data-share-open] { background: transparent; color: inherit; border: 1px solid var(--strong); border-radius: .75rem; padding: .5rem 1rem; }
+}
