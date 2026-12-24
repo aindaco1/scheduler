@@ -268,28 +268,6 @@ export function syncLanguageLink() {
   link.href = u.href;
 }
 export function initShell() {
-  const select = $<HTMLSelectElement>("#appearance");
-  let appearance = "system";
-  try {
-    appearance =
-      localStorage.getItem("dustwave-scheduler-appearance") || "system";
-  } catch {}
-  function apply(value: string) {
-    document.documentElement.dataset.theme =
-      value === "light" || value === "dark" ? value : "system";
-    select.value = value;
-  }
-  apply(appearance);
-  select.addEventListener("change", () => {
-    apply(select.value);
-    try {
-      localStorage.setItem("dustwave-scheduler-appearance", select.value);
-    } catch {}
-  });
-  addEventListener("storage", (e) => {
-    if (e.key === "dustwave-scheduler-appearance")
-      apply(e.newValue || "system");
-  });
   syncLanguageLink();
   // Tokens remain in the fragment, and never enter external requests or storage.
   window.addEventListener("hashchange", syncLanguageLink);

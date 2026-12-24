@@ -211,18 +211,6 @@ small,
   gap: 1rem;
   font-size: 0.82rem;
 }
-.theme-control {
-  max-width: 100%;
-}
-.theme-control select {
-  width: auto;
-  max-width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0.4rem 1.4rem 0.4rem 0.2rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
 .site-footer {
   display: flex;
   justify-content: space-between;
@@ -449,8 +437,7 @@ select.field-control {
 }
 // Keep native select interaction while giving every arrow a deliberate inset.
 .field select,
-select.field-control,
-.theme-control select {
+select.field-control {
   appearance: none;
   background-image: url("/assets/chevron-down.svg");
   background-repeat: no-repeat;
@@ -460,8 +447,7 @@ select.field-control,
 }
 @media (forced-colors: active) {
   .field select,
-  select.field-control,
-  .theme-control select {
+  select.field-control {
     appearance: auto;
     background-image: none;
   }
@@ -1015,8 +1001,7 @@ select.field-control,
   .site-tools {
     gap: 0.35rem;
   }
-  .site-tools a,
-  .theme-control select {
+  .site-tools a {
     font-size: 0.76rem;
   }
   .slot-grid {

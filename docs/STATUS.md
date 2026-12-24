@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 19, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
+Updated December 23, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
 
 ## Scope and license
 
@@ -9,6 +9,10 @@ Version 1.0.0 is the first stable release for one owner, under the [MIT license]
 The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). Google owns new events and attendee invitations; selected Google and direct iCloud calendars block time. Availability respects Busy/Free settings, per-location hours, defaults and overrides, blackouts and booking boundaries. English is always available and Spanish can be enabled in Settings.
 
 ## Release verification
+
+### December 23 — shared dark mode button
+
+Local `npm run check:offline` passed with Platform 0.84.0, including Spanish mobile keyboard switching, accessibility scans, booking fixtures and a Worker dry run. The local live Jev request did not complete. CI and deployment results belong to the linked GitHub runs. This change involves no live calendar writes or recipient tests.
 
 ### December 17 — unreleased Platform upgrade
 

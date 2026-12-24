@@ -406,6 +406,12 @@ try {
   );
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark" });
+  const toggle = page.getByRole("button", { name: "Modo oscuro" });
+  await page.getByRole("button", { name: "Modo oscuro", pressed: true }).waitFor();
+  await toggle.press("Space");
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  await toggle.click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.appearance), "system");
   await axe("Spanish dark mobile");
   assert.equal(
     await page.evaluate(

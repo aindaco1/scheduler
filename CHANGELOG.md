@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use the shared Platform 0.84.0 dark mode button in both languages. Selecting the current device theme resumes automatic switching.
+
 ## 1.0.11 — 2026-12-17
 
 - Share axe checks across five browser suites, keep touch inputs readable and preserve the scheduler’s provider timeout response when upgrading Platform to 0.72.0.
