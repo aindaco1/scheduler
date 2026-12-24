@@ -6,20 +6,20 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 test("uses the recorded immutable Platform commit and package versions", () => {
   assertConsumerPin({
     root,
-    expectedCommit: "5009d9deea1d9d3a958d00e6ccbc2786f9fdd2e1",
+    expectedCommit: "9ff538c5c4067430036b713b6b414fda131a1822",
     packages: {
       "design-core": "0.3.1",
       "media-core": "0.7.1",
       "worker-core": "0.23.0",
       "test-core": "0.9.0",
-      "admin-shell": "0.24.0",
+      "admin-shell": "0.26.0",
       "site-shell": "0.11.0",
     },
     lockfiles: [
       {
         path: "package-lock.json",
         packages: {
-          "shared/dust-wave-platform/packages/admin-shell": "0.24.0",
+          "shared/dust-wave-platform/packages/admin-shell": "0.26.0",
           "shared/dust-wave-platform/packages/worker-core": "0.23.0",
           "shared/dust-wave-platform/packages/site-shell": "0.11.0",
           "shared/dust-wave-platform/packages/test-core": "0.9.0",

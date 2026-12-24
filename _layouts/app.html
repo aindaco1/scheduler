@@ -30,6 +30,8 @@
     <link rel="icon" href="/assets/icon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/assets/social/apple-touch-icon-v1.png" sizes="180x180" />
     <link rel="stylesheet" href="{{ site.data.build.css }}" />
+    <link rel="stylesheet" href="/assets/build/appearance.css" />
+    <script src="/assets/build/appearance-browser.js" data-appearance-key="dustwave-scheduler-appearance" data-appearance-theme></script>
     {% if page.app == 'booking' %}
     <link rel="stylesheet" href="/assets/build/share-bar.css" />
     <script defer src="/assets/build/share-links-browser.js"></script>
@@ -59,22 +61,12 @@
           href="{% if page.lang != 'es' %}/es{% endif %}{% if page.app == 'booking' %}/{{ site.data.deployment.slug }}{% else %}/{{ page.app }}/{% endif %}"
           >{% if page.lang == 'es' %}English{% else %}Español{% endif %}</a
         >
-        <label class="theme-control"
-          ><span class="sr-only"
-            >{% if page.lang == 'es' %}Apariencia{% else %}Appearance{% endif
-            %}</span
-          ><select id="appearance">
-            <option value="system">
-              {% if page.lang == 'es' %}Sistema{% else %}System{% endif %}
-            </option>
-            <option value="light">
-              {% if page.lang == 'es' %}Claro{% else %}Light{% endif %}
-            </option>
-            <option value="dark">
-              {% if page.lang == 'es' %}Oscuro{% else %}Dark{% endif %}
-            </option>
-          </select></label
-        >
+        <button
+          type="button"
+          data-appearance-toggle
+          aria-label="{% if page.lang == 'es' %}Modo oscuro{% else %}Dark mode{% endif %}"
+          aria-pressed="false"
+        ></button>
       </nav>
     </header>
     <main id="main" class="wrap" tabindex="-1">

@@ -8,8 +8,13 @@ import { buildSocialAssets } from "./build-social-assets.mjs";
 
 await rm("assets/build", { recursive: true, force: true });
 await mkdir("assets/build", { recursive: true });
-for (const file of ["share-icons.svg", "share-bar.css", "share-links-browser.js", "share-bar-browser.js"]) {
-  await copyFile("shared/dust-wave-platform/packages/site-shell/src/" + file, "assets/build/" + file);
+for (const [pkg, files] of Object.entries({
+  "site-shell": ["share-icons.svg", "share-bar.css", "share-links-browser.js", "share-bar-browser.js"],
+  "admin-shell": ["appearance-browser.js", "appearance.css"],
+})) {
+  for (const file of files) {
+    await copyFile(`shared/dust-wave-platform/packages/${pkg}/src/${file}`, `assets/build/${file}`);
+  }
 }
 const { site } = await readProject();
 await buildSocialAssets();
