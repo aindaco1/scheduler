@@ -44,6 +44,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Earlier release checks and investigations](history/release-notes-2026.md) preserve historical deployments, local results and verification limits.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
+- [December 26 shared select caret verification](release-evidence/caret-2026-12-26.md) covers the dropdown update, production assets and read-only availability.
 - [December 26 transactional email verification](release-evidence/email-implementation-2026-12-26.md) covers the five changes, trusted checks, deployment and recipient verification limits.
 - [December 26 email review](release-evidence/email-review-2026-12-26.md) records local rendering, retry behavior and the read-only sending-domain check.
 - [December 26 dropdown focus verification](release-evidence/focus-2026-12-26.md) covers pointer and keyboard behavior, the English pending message and deployment.
