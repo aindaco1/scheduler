@@ -16,11 +16,11 @@
     "question": "meaning",
     "candidateSha256": "27ccd17a45af0f494fc3ecd7a61db879304c0ef8514836d7c35a7350ac06539e",
     "requirementSha256": "1713503c7add35e5cd1c4876028c5f9624f7c2381af1fceb43acc152d564fb11",
-    "policySha256": "b4086fb3e32f527303a1fd667b2eb4ff7129dd2e96d220720dac2e1141fc8093",
+    "policySha256": "6fa8ca270ccd5c24a4b423b8ee50edf5e09eb7a4547e161754792c0aa01bad0b",
     "model": "jev-1.13.0",
     "approvedBy": "Project owner",
-    "approvedAt": "2026-10-14T01:20:48Z",
-    "reason": "Owner explicitly approved this exact-copy review after examining the Spanish rescheduling email and the 0.03-margin finding. The opening states that the meeting has been rescheduled and the body shows its new time; the future change deadline does not make that completed change pending.",
-    "evidence": "docs/research/jev-rescheduled-email-2026-10-13.md#owner-decision"
+    "approvedAt": "2026-12-26T09:57:47Z",
+    "reason": "The owner approved this exact Spanish rescheduling email under the current policy. The opening confirms the completed move and the body gives the new time. The deadline applies to any later change.",
+    "evidence": "docs/release-evidence/maintenance-2026-12-26.md#owner-decision"
   }
 ]

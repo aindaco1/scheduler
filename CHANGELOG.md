@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refresh the guides for 1.0.13 and preserve earlier status entries in [release history](docs/history/release-notes-2026.md).
+- Record the [owner’s review](docs/release-evidence/maintenance-2026-12-26.md#owner-decision) of the exact Spanish rescheduling email under the current Jev policy. The message, model and threshold are unchanged.
+
 ## 1.0.13 — 2026-12-26
 
 - Activate bound writes for provider credentials, recoverable management links and queued mail in the upstream deployment. Existing ciphertext stays readable with the same key. For existing installations, [deploy 1.0.12 first](docs/OPERATIONS.md#encrypted-record-upgrades) and retain it as the rollback target.
