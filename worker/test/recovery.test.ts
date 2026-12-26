@@ -527,6 +527,10 @@ describe("Coordinator recovery after overlapping actions and partial provider re
       expect(email.text).toContain(message);
       expect(email.html).toContain("&lt;not HTML&gt;.<br>Thank you");
       expect(email.html).not.toContain("<not HTML>");
+      if (kind === "cancelled") {
+        for (const part of [email.html, email.text])
+          expect(part).not.toMatch(/fixture-room|\/manage\//);
+      }
       expect(email.reply_to).toBe(env.ADMIN_EMAIL);
       expect(email.headers).toEqual({ "Auto-Submitted": "auto-generated" });
       expect(await jobs(stub)).toEqual([]);

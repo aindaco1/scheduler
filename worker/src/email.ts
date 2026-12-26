@@ -1,5 +1,5 @@
 import { meetingDate } from "./time-label";
-import { escapeHtml as escape } from "./text";
+import { changePolicy, escapeHtml as escape } from "./text";
 import { arrivalHeading } from "./booking-location";
 import { fetchProvider } from "./provider-fetch";
 import {
@@ -87,7 +87,7 @@ export function bookingEmail(
     reminder: es ? "Recordatorio de tu reunión" : "Your meeting reminder",
   };
   const date = meetingDate(booking.start, booking.timezone, booking.locale);
-  const where = booking.joinUrl || booking.location;
+  const where = kind === "cancelled" ? "" : booking.joinUrl || booking.location;
   const manage =
     origin +
     (es ? "/es" : "") +
@@ -100,9 +100,7 @@ export function bookingEmail(
       ? es
         ? "Esta reserva está cancelada. No tienes que hacer nada más."
         : "This booking is cancelled. No further action is needed."
-      : es
-        ? `Puedes cancelar o reprogramar hasta ${settings.cancelHours} horas antes.`
-        : `You can cancel or reschedule until ${settings.cancelHours} hours beforehand.`;
+      : changePolicy(settings.cancelHours, booking.locale);
   const context = es
     ? `Información de tu reserva con ${settings.name} en ${new URL(origin).hostname}.`
     : `Details for your booking with ${settings.name} at ${new URL(origin).hostname}.`;
@@ -151,11 +149,15 @@ export function bookingEmail(
   };
 }
 export function loginEmail(email: string, url: string): Email {
+  const en =
+    "This link expires in 15 minutes and can be used once. If you didn’t request it, ignore this email.";
+  const es =
+    "Este enlace vence en 15 minutos y solo puede usarse una vez. Si no lo solicitaste, ignora este correo.";
   return {
     to: email,
     subject: "Sign in to Scheduler · Iniciar sesión",
-    text: `Sign in / Iniciar sesión:\n${url}\n\nThis link expires in 15 minutes and can be used once. / Este enlace vence en 15 minutos y solo puede usarse una vez.`,
-    html: `<p><a href="${escape(url)}">Sign in to Scheduler / Iniciar sesión</a></p><p>This link expires in 15 minutes. / Este enlace vence en 15 minutos.</p>`,
+    text: `Sign in / Iniciar sesión:\n${url}\n\n${en}\n\n${es}`,
+    html: `<p><a href="${escape(url)}">Sign in to Scheduler / Iniciar sesión</a></p><p lang="en">${en}</p><p lang="es">${es}</p>`,
   };
 }
 export async function sendEmail(

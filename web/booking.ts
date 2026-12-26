@@ -1,4 +1,5 @@
 import { meetingUrl } from "../worker/src/meeting-links";
+import { changePolicy } from "../worker/src/text";
 import type { MeetingType } from "../worker/src/model";
 import {
   api,
@@ -6,6 +7,7 @@ import {
   t,
   esc,
   local,
+  locale,
   $,
   initShell,
   setBusy,
@@ -93,8 +95,18 @@ function intro() {
   setBusy(false);
 }
 function sidebar() {
+  const hours = config.settings.noticeHours;
+  const notice =
+    hours === 0
+      ? t("No minimum notice", "Sin antelación mínima")
+      : hours === 1
+        ? t("At least 1 hour ahead", "Al menos 1 hora de antelación")
+        : t(
+            `At least ${hours} hours ahead`,
+            `Al menos ${hours} horas de antelación`,
+          );
   const type = selected!;
-  return `<aside class="booking-sidebar"><button class="button link-button back" data-back type="button">← ${t("All meetings", "Todas las reuniones")}</button><p class="eyebrow">${esc(config.settings.name)}</p><h1>${esc(local(type.name))}</h1><p class="muted">${esc(local(type.description))}</p><div class="detail-list"><div class="detail-item">${icon("clock")}<span>${type.duration} ${t("minutes", "minutos")}</span></div><div class="detail-item">${icon(type.mode === "in-person" ? "pin" : "video")}<span>${modeLabel(type.mode)}</span></div><div class="detail-item">${icon("calendar")}<span>${t("At least", "Al menos")} ${config.settings.noticeHours} ${t("hours ahead", "horas de antelación")}</span></div></div><p class="help-text">${t("You can cancel or reschedule until", "Puedes cancelar o cambiar el horario hasta")} ${config.settings.cancelHours} ${t("hours before your meeting.", "horas antes de la reunión.")}</p></aside>`;
+  return `<aside class="booking-sidebar"><button class="button link-button back" data-back type="button">← ${t("All meetings", "Todas las reuniones")}</button><p class="eyebrow">${esc(config.settings.name)}</p><h1>${esc(local(type.name))}</h1><p class="muted">${esc(local(type.description))}</p><div class="detail-list"><div class="detail-item">${icon("clock")}<span>${type.duration} ${t("minutes", "minutos")}</span></div><div class="detail-item">${icon(type.mode === "in-person" ? "pin" : "video")}<span>${modeLabel(type.mode)}</span></div><div class="detail-item">${icon("calendar")}<span>${esc(notice)}</span></div></div><p class="help-text">${esc(changePolicy(config.settings.cancelHours, locale))}</p></aside>`;
 }
 function bindBack() {
   $("[data-back]", app).addEventListener("click", () => {
@@ -251,7 +263,7 @@ async function submit() {
         locationId,
         start: slot,
         ...draft,
-        locale: document.documentElement.lang === "es" ? "es" : "en",
+        locale,
         timezone,
         turnstile: challengeToken,
       },

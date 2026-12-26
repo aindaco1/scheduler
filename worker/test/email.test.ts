@@ -1,6 +1,6 @@
 import { repeatedOffset } from "../src/time-label";
 import { describe, expect, it } from "vitest";
-import { adminBookingEmail, bookingEmail } from "../src/email";
+import { adminBookingEmail, bookingEmail, loginEmail } from "../src/email";
 import { defaultSettings, type Booking } from "../src/model";
 
 const booking: Booking = {
@@ -26,6 +26,80 @@ const booking: Booking = {
   revision: 2,
 };
 const settings = defaultSettings();
+
+it("includes both sign-in limits and the unexpected request guidance in both parts", () => {
+  const url = "https://scheduler.example/admin/#login=fixture";
+  const mail = loginEmail("owner@example.test", url);
+  for (const part of [mail.html, mail.text]) {
+    for (const phrase of [
+      url,
+      "15 minutes",
+      "used once",
+      "ignore this email",
+      "15 minutos",
+      "una vez",
+      "ignora este correo",
+    ])
+      expect(part).toContain(phrase);
+  }
+});
+
+it.each(["en", "es"] as const)(
+  "keeps a %s cancellation free of old directions and actions",
+  (locale) => {
+    for (const joinUrl of [
+      "",
+      "https://meet.google.com/old-room",
+      "https://us02web.zoom.us/j/123",
+    ]) {
+      const email = bookingEmail(
+        {
+          ...booking,
+          locale,
+          joinUrl,
+          location: "Old address",
+          locationInstructions: "Old instructions",
+          changeMessage: "Host note",
+        },
+        settings,
+        "https://scheduler.example",
+        "guest-token",
+        "cancelled",
+      );
+      for (const part of [email.html, email.text]) {
+        expect(part).not.toMatch(
+          /Old address|Old instructions|guest-token|\/manage\/|old-room|zoom\.us|href=/,
+        );
+        expect(part).toContain("Host note");
+        expect(part).toContain("America/Denver");
+        expect(part).toContain(booking.typeName);
+      }
+    }
+  },
+);
+
+it.each([
+  [0, "before the meeting starts", "antes de que comience"],
+  [1, "1 hour before", "1 hora antes"],
+  [24, "24 hours before", "24 horas antes"],
+  [720, "720 hours before", "720 horas antes"],
+] as const)(
+  "states the %i-hour change policy in both formats",
+  (cancelHours, en, es) => {
+    for (const locale of ["en", "es"] as const)
+      for (const kind of ["confirmed", "rescheduled", "reminder"] as const) {
+        const email = bookingEmail(
+          { ...booking, locale },
+          { ...settings, cancelHours },
+          "https://scheduler.example",
+          "fixture",
+          kind,
+        );
+        for (const part of [email.html, email.text])
+          expect(part).toContain(locale === "es" ? es : en);
+      }
+  },
+);
 
 describe("Repeated time labels", () => {
   it.each([
