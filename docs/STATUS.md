@@ -10,6 +10,13 @@ Updated December 26, 2026. [Scheduler 1.0.13](https://github.com/aindaco1/schedu
 
 ## Release verification
 
+### December 26 — documentation maintenance
+
+- **Local** · Documentation links and archived text verified. Both dependency audits and `npm run check:offline` passed, including all 301 Worker tests.
+- **CI** · [PR 58](https://github.com/aindaco1/scheduler/pull/58) passed its checks. The [main run](https://github.com/aindaco1/scheduler/actions/runs/51930212181) authenticated and answered all 100 questions. It stopped on [one Spanish email review](release-evidence/maintenance-2026-12-26.md#ci-review) under the current policy.
+- **Deployment** · The owner [approved the exact Spanish text](release-evidence/maintenance-2026-12-26.md#owner-decision). The existing 1.0.13 writer remains live during fresh checks.
+- **Providers and recipients** · The maintenance checks used synthetic fixtures. No live invitation or email was sent.
+
 ### December 26 — compatible reader and encrypted writes
 
 - **1.0.12** · [PR 55](https://github.com/aindaco1/scheduler/pull/55) passed [PR checks](https://github.com/aindaco1/scheduler/actions/runs/51926837542), [trusted branch CI](https://github.com/aindaco1/scheduler/actions/runs/51926811557) and [trusted main CI](https://github.com/aindaco1/scheduler/actions/runs/51927166727). The dedicated CI credential authenticated Jev for all 100 questions with zero blocking findings on both live runs.
