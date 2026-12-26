@@ -44,6 +44,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Earlier release checks and investigations](history/release-notes-2026.md) preserve historical deployments, local results and verification limits.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
+- [December 26 dashboard verification](release-evidence/dashboard-2026-12-26.md) covers the history window, compact owner editors, CI and deployed interface.
 - [December 26 Dependabot updates](release-evidence/dependabot-2026-12-26.md) covers the Sass and SAX compatibility checks, CI and deployment.
 - [December 26 maintenance](release-evidence/maintenance-2026-12-26.md) covers the documentation checks and the Spanish email review.
 - [1.0.13 release](release-evidence/release-1.0.13-2026-12-26.md) records the writer activation, verification and rollback target.
