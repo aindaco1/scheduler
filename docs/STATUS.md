@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [transactional email changes](release-evidence/email-implementation-2026-12-26.md), [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
+Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [shared select caret](release-evidence/caret-2026-12-26.md), [transactional email changes](release-evidence/email-implementation-2026-12-26.md), [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
@@ -13,7 +13,7 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 ### December 26 — shared select caret
 
 - **Local** · `npm run check:offline` passed with Design Core 0.4.0. The built dropdown kept its inset on focus at 320 and 1280 px and used the system indicator in forced colors.
-- **CI and deployment** · Pending local review. No provider or recipient checks were run for this styling change.
+- **CI and deployment** · [Trusted main checks and production verification](release-evidence/caret-2026-12-26.md) passed. All 16 built assets matched, and two read-only availability requests succeeded. No booking or email was sent.
 
 ### December 26 — transactional email and owner diagnostics
 
