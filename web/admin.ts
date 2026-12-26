@@ -1,3 +1,5 @@
+import { imageDimensions } from "@dustwave/media-core/image-dimensions";
+import { LazySlotPicker } from "./lazy-slots";
 import { streetAddress } from "../worker/src/text";
 import { meetingUrl } from "../worker/src/meeting-links";
 import { defaultMeetingGap } from "../worker/src/gap-policy";
@@ -33,6 +35,7 @@ import {
   dateLabel,
   statusLabel,
   confirmAction,
+  moveRequest,
   safeHttps,
   applyBrand,
   syncLanguageLink,
@@ -47,6 +50,10 @@ interface Connections {
   calendars: CalendarChoice[];
   ready: boolean;
   issues: string[];
+  revision?: number;
+  lastVerified?: number | null;
+  checkStale?: boolean;
+  heldMail?: number;
 }
 let settings: Settings;
 let baseline = "";
@@ -505,7 +512,11 @@ function renderTypes() {
 }
 function renderSettings() {
   $("#panel-settings", app).innerHTML =
-    `<div class="admin-layout"><section class="panel" data-booking-page><div class="booking-page-heading"><h2>${t("Your booking page", "Tu página de reservas")}</h2>${activeToggle("enabled", "booking-active-help")}</div><div class="stack"><p class="help-text" id="booking-active-help">${t("Turn off to pause new bookings. Existing meetings stay on the calendar and can still be managed. Save changes to apply.", "Desactiva para pausar nuevas reservas. Las reuniones existentes siguen en el calendario y se pueden gestionar. Guarda los cambios para aplicar.")}</p>${field("name", t("Display name", "Nombre público"), { required: true, help: t("Used on your booking page, calendar invitations and booking emails.", "Se usa en tu página de reservas, invitaciones de calendario y correos de reserva.") })}${field("brand.name", t("Brand name", "Nombre de marca"), { help: t("Leave empty to show only Scheduler. A logo image replaces the header text.", "Déjalo vacío para mostrar solo Scheduler. La imagen del logotipo reemplaza el texto del encabezado.") })}${bilingual("intro", t("Short introduction", "Introducción breve"), true)}<div data-logo-editor></div><label class="field">${t("Primary color", "Color principal")}<div class="color-field"><input type="color" value="${esc(settings.brand.primary)}" data-setting="brand.primary"><span class="help-text">${t("Used for actions in light mode. Text contrast is adjusted automatically.", "Se usa en las acciones del modo claro. El contraste del texto se ajusta automáticamente.")}</span></div></label>${check("spanishEnabled", t("Offer Spanish", "Ofrecer español"))}<p class="help-text">${t("Show Spanish on your site and in content editors. Turning it off keeps your translations for later.", "Muestra español en tu sitio y en los campos de contenido. Al desactivarlo, se conservan las traducciones.")}</p></div></section><section class="panel" data-booking-rules><h2>${t("Booking boundaries", "Límites de reserva")}</h2><div class="form-grid">${field("noticeHours", t("Minimum notice (hours)", "Antelación mínima (horas)"), { type: "number", min: 0, max: 720 })}${field("horizonDays", t("Booking window (days)", "Plazo de reserva (días)"), { type: "number", min: 1, max: 180 })}${field("cancelHours", t("Change deadline (hours before)", "Plazo para cambios (horas antes)"), { type: "number", min: 0, max: 720 })}${field("dailyLimit", t("Maximum meetings per day", "Máximo de reuniones al día"), { type: "number", min: 0, max: 100, help: t("0 means no daily limit.", "0 significa sin límite diario.") })}</div><h3>${t("Gap between meetings", "Intervalo entre reuniones")}</h3><p class="help-text">${t("Default space before and after meetings, including busy calendar events. Adjust individual meetings in Meeting types.", "Intervalos predeterminados antes y después de las reuniones, incluidos los eventos ocupados. Personaliza cada reunión en Tipos de reunión.")}</p><div class="form-grid">${field("defaultGaps.video", t("Video default (minutes)", "Predeterminado para video (minutos)"), { type: "number", min: 0, max: 240 })}${field("defaultGaps.inPerson", t("In-person default (minutes)", "Predeterminado presencial (minutos)"), { type: "number", min: 0, max: 240 })}</div></section><section class="panel" data-reminder-settings><h2>${t("Reminders", "Recordatorios")}</h2><p>${t("Up to three email reminders for new or rescheduled meetings. Remove all reminders to turn them off.", "Hasta tres recordatorios por correo para reuniones nuevas o reprogramadas. Elimina todos para desactivarlos.")}</p><div class="rows">${settings.reminderHours.map((hours, i) => `<div class="reminder-row">${field(`reminderHours.${i}`, `${t("Reminder", "Recordatorio")} ${i + 1} ${t("(hours before)", "(horas antes)")}`, { type: "number", min: 1, max: 168, required: true })}<button class="button" type="button" data-remove-reminder="${i}" aria-label="${t("Remove reminder", "Eliminar recordatorio")} ${i + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-reminder ${settings.reminderHours.length >= 3 ? "disabled" : ""}>+ ${t("Add reminder", "Añadir recordatorio")}</button><p class="help-text">${t("Choose different times, from 1 to 168 hours before the meeting. Confirmations and calendar invitations always send.", "Elige horarios distintos, entre 1 y 168 horas antes de la reunión. Siempre se envían la confirmación y la invitación al calendario.")}</p></section><section class="panel" data-holiday-settings><h2>${t("Automatic blackouts", "Bloqueos automáticos")}</h2>${check("blockUsFederalHolidays", t("Block U.S. federal holidays", "Bloquear los feriados federales de EE. UU."))}<p class="help-text">${t("Blocks all meeting types on the 11 annual federal holidays and their observed weekdays, using your schedule time zone.", "Bloquea todos los tipos de reunión durante los 11 feriados federales anuales y los días laborables en que se observan, según la zona horaria de tu agenda.")}</p><a class="help-text" href="https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/" target="_blank" rel="noopener noreferrer">${t("View the federal holiday calendar", "Ver el calendario de feriados federales")} ↗</a></section><section class="panel"><h2>${t("Calendar connections", "Conexiones de calendario")}</h2><p>${t("Google receives new bookings. Only the calendars you select below block time.", "Google recibe las nuevas reservas. Solo los calendarios seleccionados bloquean horarios.")}</p><div data-connections></div></section><section class="panel" data-other-settings><h2>${t("Other", "Otros")}</h2><div class="form-grid">${field("cancelledBookingRetentionDays", t("Hide cancelled meetings after (days)", "Ocultar reuniones canceladas después de (días)"), { type: "number", min: 0, max: 365, required: true, help: t("Counted from when cancellation finishes. 0 hides them immediately. This only hides entries from Bookings; records are kept.", "Se cuenta desde que finaliza la cancelación. 0 las oculta de inmediato. Solo se ocultan de Reservas; se conservan los registros.") })}</div></section></div>`;
+    `<div class="admin-layout"><section class="panel" data-booking-page><div class="booking-page-heading"><h2>${t("Your booking page", "Tu página de reservas")}</h2>${activeToggle("enabled", "booking-active-help")}</div><div class="stack"><p class="help-text" id="booking-active-help">${t("Turn off to pause new bookings. Existing meetings stay on the calendar and can still be managed. Save changes to apply.", "Desactiva para pausar nuevas reservas. Las reuniones existentes siguen en el calendario y se pueden gestionar. Guarda los cambios para aplicar.")}</p>${field("name", t("Display name", "Nombre público"), { required: true, help: t("Used on your booking page, calendar invitations and booking emails.", "Se usa en tu página de reservas, invitaciones de calendario y correos de reserva.") })}${field("brand.name", t("Brand name", "Nombre de marca"), { help: t("Leave empty to show only Scheduler. A logo image replaces the header text.", "Déjalo vacío para mostrar solo Scheduler. La imagen del logotipo reemplaza el texto del encabezado.") })}${bilingual("intro", t("Short introduction", "Introducción breve"), true)}<div data-logo-editor></div><label class="field">${t("Primary color", "Color principal")}<div class="color-field"><input type="color" value="${esc(settings.brand.primary)}" data-setting="brand.primary"><span class="help-text">${t("Used for actions in light mode. Text contrast is adjusted automatically.", "Se usa en las acciones del modo claro. El contraste del texto se ajusta automáticamente.")}</span></div></label>${check("spanishEnabled", t("Offer Spanish", "Ofrecer español"))}<p class="help-text">${t("Show Spanish on your site and in content editors. Turning it off keeps your translations for later.", "Muestra español en tu sitio y en los campos de contenido. Al desactivarlo, se conservan las traducciones.")}</p></div></section><section class="panel" data-booking-rules><h2>${t("Booking boundaries", "Límites de reserva")}</h2><div class="form-grid">${field("noticeHours", t("Minimum notice (hours)", "Antelación mínima (horas)"), { type: "number", min: 0, max: 720 })}${field("horizonDays", t("Booking window (days)", "Plazo de reserva (días)"), { type: "number", min: 1, max: 180 })}${field("cancelHours", t("Change deadline (hours before)", "Plazo para cambios (horas antes)"), { type: "number", min: 0, max: 720 })}${field("dailyLimit", t("Maximum meetings per day", "Máximo de reuniones al día"), { type: "number", min: 0, max: 100, help: t("0 means no daily limit.", "0 significa sin límite diario.") })}</div><h3>${t("Gap between meetings", "Intervalo entre reuniones")}</h3><p class="help-text">${t("Default space before and after meetings, including busy calendar events. Adjust individual meetings in Meeting types.", "Intervalos predeterminados antes y después de las reuniones, incluidos los eventos ocupados. Personaliza cada reunión en Tipos de reunión.")}</p><div class="form-grid">${field("defaultGaps.video", t("Video default (minutes)", "Predeterminado para video (minutos)"), { type: "number", min: 0, max: 240 })}${field("defaultGaps.inPerson", t("In-person default (minutes)", "Predeterminado presencial (minutos)"), { type: "number", min: 0, max: 240 })}</div></section><section class="panel" data-reminder-settings><h2>${t("Reminders", "Recordatorios")}</h2><p>${t("Up to three email reminders for new or rescheduled meetings. Remove all reminders to turn them off.", "Hasta tres recordatorios por correo para reuniones nuevas o reprogramadas. Elimina todos para desactivarlos.")}</p><div class="rows">${settings.reminderHours.map((hours, i) => `<div class="reminder-row">${field(`reminderHours.${i}`, `${t("Reminder", "Recordatorio")} ${i + 1} ${t("(hours before)", "(horas antes)")}`, { type: "number", min: 1, max: 168, required: true })}<button class="button" type="button" data-remove-reminder="${i}" aria-label="${t("Remove reminder", "Eliminar recordatorio")} ${i + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-reminder ${settings.reminderHours.length >= 3 ? "disabled" : ""}>+ ${t("Add reminder", "Añadir recordatorio")}</button><p class="help-text">${t("Choose different times, from 1 to 168 hours before the meeting. Confirmations and calendar invitations always send.", "Elige horarios distintos, entre 1 y 168 horas antes de la reunión. Siempre se envían la confirmación y la invitación al calendario.")}</p></section><section class="panel" data-holiday-settings><h2>${t("Automatic blackouts", "Bloqueos automáticos")}</h2>${check("blockUsFederalHolidays", t("Block U.S. federal holidays", "Bloquear los feriados federales de EE. UU."))}<p class="help-text">${t("Blocks all meeting types on the 11 annual federal holidays and their observed weekdays, using your schedule time zone.", "Bloquea todos los tipos de reunión durante los 11 feriados federales anuales y los días laborables en que se observan, según la zona horaria de tu agenda.")}</p><a class="help-text" href="https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/" target="_blank" rel="noopener noreferrer">${t("View the federal holiday calendar", "Ver el calendario de feriados federales")} ↗</a></section><section class="panel"><h2>${t("Calendar connections", "Conexiones de calendario")}</h2><p>${t("Google receives new bookings. Only the calendars you select below block time.", "Google recibe las nuevas reservas. Solo los calendarios seleccionados bloquean horarios.")}</p><div data-connections></div></section><section class="panel" data-other-settings><h2>${t("Other", "Otros")}</h2><div class="form-grid">${field("cancelledBookingRetentionDays", t("Hide cancelled meetings after (days)", "Ocultar reuniones canceladas después de (días)"), { type: "number", min: 0, max: 365, required: true, help: t("Counted from when cancellation finishes. 0 hides them immediately. This only hides entries from Bookings; records are kept.", "Se cuenta desde que finaliza la cancelación. 0 las oculta de inmediato. Solo se ocultan de Reservas; se conservan los registros.") })}</div><button type="button" class="button" data-logout-all>${t("Sign out everywhere", "Cerrar sesión en todos los dispositivos")}</button></section></div>`;
+  $("[data-logout-all]", app).addEventListener(
+    "click",
+    () => void logout(true),
+  );
   renderLogoEditor();
   renderConnections();
   validateReminderFields();
@@ -570,27 +581,43 @@ async function uploadLogo(file: File) {
   try {
     if (file.size > LOGO_MAX_BYTES) throw error("logo_too_large");
     if (!LOGO_TYPES.includes(file.type)) throw error("invalid_logo");
+    const dimensions = imageDimensions(
+      new Uint8Array(await file.arrayBuffer()),
+      file.type,
+    );
+    if (!dimensions) throw error("invalid_logo");
+    if (Math.max(dimensions.width, dimensions.height) > LOGO_MAX_DIMENSION)
+      throw error("logo_dimensions");
+    // Render the oriented pixels once. Preview and upload the same derivative.
+    const bitmap = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    }).catch(() => {
+      throw error("invalid_logo");
+    });
+    const canvas = document.createElement("canvas");
+    try {
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw error("invalid_logo");
+      context.drawImage(bitmap, 0, 0);
+    } finally {
+      bitmap.close();
+    }
+    const image = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, file.type, 0.94),
+    );
+    if (!image || image.type !== file.type) throw error("invalid_logo");
+    if (image.size > LOGO_MAX_BYTES) throw error("logo_too_large");
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(error("invalid_logo"));
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(image);
     });
-    const preview = new Image();
-    preview.src = data;
-    try {
-      await preview.decode();
-    } catch {
-      throw error("invalid_logo");
-    }
-    if (
-      preview.naturalWidth > LOGO_MAX_DIMENSION ||
-      preview.naturalHeight > LOGO_MAX_DIMENSION
-    )
-      throw error("logo_dimensions");
     const result = (await api.request("/admin/logo", {
       method: "POST",
-      body: file,
+      body: image,
       headers: { "Content-Type": file.type },
     })) as { url: string };
     settings.brand.logoUrl = result.url;
@@ -618,7 +645,48 @@ async function uploadLogo(file: File) {
 function renderConnections() {
   const target = $("[data-connections]", app);
   const c = connections;
-  target.innerHTML = `<div class="between connections-heading"><span class="status-pill ${c.ready ? "good" : "bad"}">${c.ready ? t("Ready to book", "Lista para reservar") : t("Setup needed", "Falta configuración")}</span><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div>${c.issues.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${c.issues.map((issue) => `<li>${esc(connectionIssue(issue))}</li>`).join("")}</ul></div>` : ""}<div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
+  const saved: Settings = JSON.parse(baseline);
+  const stale = c.revision !== undefined && c.revision !== revision;
+  const issues = stale ? [] : c.issues;
+  const needsCheck = stale || (c.ready && c.checkStale);
+  const label = needsCheck
+    ? t("Check saved settings", "Verifica la configuración guardada")
+    : !c.ready
+      ? t("Setup needed", "Falta configuración")
+      : !saved.enabled
+        ? t("Bookings paused", "Reservas en pausa")
+        : t("Configured", "Configurado");
+  const lastRead =
+    stale || c.checkStale
+      ? t(
+          "Settings changed. Verify connections again.",
+          "La configuración cambió. Vuelve a verificar las conexiones.",
+        )
+      : c.lastVerified
+        ? `${t("Last successful conflict check", "Última consulta de conflictos correcta")} · ${dateLabel(c.lastVerified, saved.timezone)} (${saved.timezone})`
+        : t(
+            "No successful conflict check yet. Verify connections.",
+            "Aún no se han comprobado los conflictos. Verifica las conexiones.",
+          );
+  const held = c.heldMail;
+  const checklist = [
+    saved.enabled
+      ? t("New bookings enabled", "Nuevas reservas habilitadas")
+      : t("New bookings paused", "Nuevas reservas en pausa"),
+    saved.hours.length
+      ? t("Weekly hours saved", "Horario semanal guardado")
+      : connectionIssue("hours_required"),
+    saved.types.some((type) => type.enabled)
+      ? t("Meeting types enabled", "Tipos de reunión habilitados")
+      : connectionIssue("meeting_type_required"),
+    lastRead,
+  ];
+  const guidance = issues
+    .filter(
+      (issue) => !["hours_required", "meeting_type_required"].includes(issue),
+    )
+    .map(connectionIssue);
+  target.innerHTML = `<div class="between connections-heading"><span class="status-pill ${needsCheck ? "" : c.ready ? "good" : "bad"}">${label}</span><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div><div data-setup role="status"><strong>${t("Saved settings", "Configuración guardada")}</strong><ul>${checklist.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>${held ? `<p class="notice">${t("Held email messages", "Mensajes de correo retenidos")} · ${held >= 100 ? "100+" : held}. ${t("Automatic retries stopped. Review delivery history in Resend before sending anything manually.", "Se detuvieron los reintentos automáticos. Revisa el historial de entregas en Resend antes de enviar mensajes manualmente.")}</p>` : ""}${guidance.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${[...new Set(guidance)].map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}</div><div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
   $("[data-verify]", target).addEventListener(
     "click",
     () => void connectionAction("/admin/verify", "POST", {}),
@@ -718,6 +786,48 @@ function connectionIssue(code: string) {
       "iCloud could not complete the calendar check. Wait a moment, then verify connections again.",
       "iCloud no pudo completar la consulta del calendario. Espera un momento y vuelve a verificar las conexiones.",
     );
+  if (lower === "hours_required")
+    return t(
+      "Add weekly hours in Availability.",
+      "Añade un horario semanal en Disponibilidad.",
+    );
+  if (lower === "meeting_type_required")
+    return t(
+      "Enable a meeting type in Meeting types.",
+      "Activa una opción en Tipos de reunión.",
+    );
+  if (lower === "setup_required")
+    return t(
+      "Check the Worker’s sign-in, email and Turnstile configuration.",
+      "Revisa la configuración de acceso, correo y Turnstile del Worker.",
+    );
+  if (lower === "zoom_not_configured")
+    return t(
+      "Configure Zoom OAuth in the Worker before connecting.",
+      "Configura Zoom OAuth en el Worker antes de conectarte.",
+    );
+  if (lower === "google_not_configured")
+    return t(
+      "Configure Google OAuth in the Worker before connecting.",
+      "Configura Google OAuth en el Worker antes de conectarte.",
+    );
+  if (lower === "google_reconnect_required")
+    return t(
+      "Reconnect Google Calendar, then verify connections.",
+      "Vuelve a conectar Google Calendar y verifica las conexiones.",
+    );
+  if (lower === "zoom_reconnect_required")
+    return t(
+      "Reconnect Zoom, then verify connections.",
+      "Vuelve a conectar Zoom y verifica las conexiones.",
+    );
+  if (/^(google|zoom)_(unavailable|incomplete|rate_limited)$/.test(lower)) {
+    const provider = lower.startsWith("google") ? "Google Calendar" : "Zoom";
+    return t(
+      `${provider} could not complete the check. Try verifying again shortly.`,
+      `${provider} no pudo completar la comprobación. Vuelve a verificar en unos momentos.`,
+    );
+  }
   if (lower.includes("google"))
     return t(
       "Connect Google and verify the selected calendars.",
@@ -829,9 +939,81 @@ function bookingActions(booking: PublicBooking) {
 function bookingMessageField() {
   return `<label class="field">${t("Message to guest (optional)", "Mensaje para el invitado (opcional)")}<textarea name="message" rows="4" maxlength="2000"></textarea><small>${t("Included in the guest’s email once the calendar change is confirmed. Up to 2,000 characters.", "Se incluye en el correo al invitado cuando se confirma el cambio en el calendario. Hasta 2.000 caracteres.")}</small></label>`;
 }
+const movePickers = new Set<LazySlotPicker>();
+function attachOwnerPicker(
+  form: HTMLFormElement,
+  b: PublicBooking,
+  saved: Settings,
+) {
+  const zone = saved.timezone;
+  const field = $<HTMLInputElement>("[name=start]", form);
+  const preview = $("[data-move-review]", form);
+  const choices = $<HTMLDetailsElement>("[data-move-options]", form);
+  let selected = new Date(b.start).toISOString();
+  const review = () => {
+    preview.textContent = selected
+      ? [
+          `${dateLabel(selected, zone)} (${zone})`,
+          ...(zone === b.timezone
+            ? []
+            : [
+                `${t("Guest time", "Hora del invitado")} · ${dateLabel(selected, b.timezone)} (${b.timezone})`,
+              ]),
+        ].join(" · ")
+      : field.validationMessage;
+  };
+  field.addEventListener("input", () => {
+    selected = "";
+    field.setCustomValidity("");
+    if (field.value) {
+      try {
+        const time = Temporal.PlainDateTime.from(field.value).toZonedDateTime(
+          zone,
+          { disambiguation: "reject" },
+        );
+        selected = new Date(time.epochMilliseconds).toISOString();
+      } catch {
+        field.setCustomValidity(
+          t(
+            "This local time is missing or repeated. Choose an available time to specify the exact start.",
+            "Esta hora local no existe o se repite. Elige un horario disponible para indicar el inicio exacto.",
+          ),
+        );
+      }
+    }
+    review();
+  });
+  choices.addEventListener("toggle", () => {
+    if (!choices.open || choices.dataset.loaded) return;
+    choices.dataset.loaded = "true";
+    const picker = new LazySlotPicker($("[data-owner-picker]", choices), {
+      ownerBooking: b.id,
+      timezone: zone,
+      noticeHours: saved.noticeHours,
+      horizon: saved.horizonDays,
+      onSelect: (iso) => {
+        selected = iso;
+        field.value = localInput(iso, zone);
+        field.setCustomValidity("");
+        review();
+        choices.open = false;
+        field.focus();
+      },
+    });
+    movePickers.add(picker);
+  });
+  review();
+  return () => selected;
+}
+function clearMovePickers() {
+  for (const picker of movePickers) picker.destroy();
+  movePickers.clear();
+}
 function renderBookings() {
+  clearMovePickers();
+  const saved: Settings = JSON.parse(baseline);
   $("#panel-bookings", app).innerHTML =
-    `<section class="panel"><div class="between bookings-heading"><h2>${t("Upcoming and recent meetings", "Reuniones próximas y recientes")}</h2><button class="button" type="button" data-refresh-bookings>${t("Refresh", "Actualizar")}</button></div><div data-booking-error></div>${bookings.length ? bookings.map((b) => `<article class="booking-row"><div class="between"><h3>${esc(b.name)} · ${esc(b.typeName)}</h3><span class="status-pill ${b.status === "confirmed" ? "good" : b.status === "failed" ? "bad" : ""}">${esc(statusLabel(b.status))}</span></div><p>${esc(dateLabel(b.start, settings.timezone))} · ${esc(settings.timezone)}<br>${esc(b.location || b.mode)} · <a href="mailto:${esc(b.email)}">${esc(b.email)}</a></p>${b.error ? `<div class="notice error"><p>${esc(bookingIssue(b))}</p><small>${t("Diagnostic code", "Código de diagnóstico")}: ${esc(b.error)}</small></div>` : ""}${b.topic ? `<p class="topic">${esc(b.topic)}</p>` : ""}${bookingActions(b)}<div data-booking-action="${esc(b.id)}"></div></article>`).join("") : `<div class="empty-state"><h3>${t("Your next conversation starts here.", "Tu próxima conversación empieza aquí.")}</h3><p>${t("Bookings will appear here as people reserve your time.", "Las reservas aparecerán aquí cuando alguien elija un horario.")}</p></div>`}</section>`;
+    `<section class="panel"><div class="between bookings-heading"><h2>${t("Upcoming and recent meetings", "Reuniones próximas y recientes")}</h2><button class="button" type="button" data-refresh-bookings>${t("Refresh", "Actualizar")}</button></div><div data-booking-error></div>${bookings.length ? bookings.map((b) => `<article class="booking-row"><div class="between"><h3>${esc(b.name)} · ${esc(b.typeName)}</h3><span class="status-pill ${b.status === "confirmed" ? "good" : b.status === "failed" ? "bad" : ""}">${esc(statusLabel(b.status))}</span></div><p>${esc(dateLabel(b.start, saved.timezone))} · ${esc(saved.timezone)}${b.timezone !== saved.timezone ? `<br>${t("Guest time", "Hora del invitado")} · ${esc(dateLabel(b.start, b.timezone))} · ${esc(b.timezone)}` : ""}<br>${esc(b.location || b.mode)} · <a href="mailto:${esc(b.email)}">${esc(b.email)}</a></p>${b.error ? `<div class="notice error"><p>${esc(bookingIssue(b))}</p><small>${t("Diagnostic code", "Código de diagnóstico")}: ${esc(b.error)}</small></div>` : ""}${b.topic ? `<p class="topic">${esc(b.topic)}</p>` : ""}${bookingActions(b)}<div data-booking-action="${esc(b.id)}"></div></article>`).join("") : `<div class="empty-state"><h3>${t("Your next conversation starts here.", "Tu próxima conversación empieza aquí.")}</h3><p>${t("Bookings will appear here as people reserve your time.", "Las reservas aparecerán aquí cuando alguien elija un horario.")}</p></div>`}</section>`;
   $("[data-refresh-bookings]", app).addEventListener(
     "click",
     () => void refreshBookings(),
@@ -851,43 +1033,48 @@ function renderBookings() {
         return;
       }
       let pending = false;
-      let operation: { body: string; requestId: string } | undefined;
-      target.innerHTML = `<form class="stack" data-move-form><label class="field">${t("New start time", "Nuevo horario de inicio")} · ${esc(currentZone())}<input type="datetime-local" name="start" value="${localInput(b.start)}" required></label><p class="help-text">${t("Calendar conflicts and notice are checked before the change is accepted. You can override the guest change deadline.", "Se comprueban los conflictos y la antelación antes de aceptar el cambio. Puedes modificar la reserva después del plazo del invitado.")}</p>${bookingMessageField()}<button class="button" type="submit">${t("Confirm new time", "Confirmar nuevo horario")}</button><div data-move-error></div></form>`;
-      $<HTMLFormElement>("[data-move-form]", target).addEventListener(
-        "submit",
-        async (event) => {
-          event.preventDefault();
-          if (pending) return;
-          const form = event.currentTarget as HTMLFormElement;
-          const data = new FormData(form);
-          const start = new Date(String(data.get("start"))).toISOString();
-          const message = String(data.get("message") || "").trim();
-          const body = JSON.stringify({ start, message });
-          if (operation?.body !== body)
-            operation = { body, requestId: crypto.randomUUID() };
-          pending = true;
-          const controls = $$<
-            HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement
-          >("button, input, textarea", form);
-          controls.forEach((control) => (control.disabled = true));
-          form.setAttribute("aria-busy", "true");
-          $("[data-move-error]", target).hidden = true;
-          try {
-            await api.request(`/admin/bookings/${b.id}/reschedule`, {
-              method: "POST",
-              body: { start, message, requestId: operation.requestId },
-            });
-            await refreshBookings();
-          } catch (e) {
-            $("[data-move-error]", target).hidden = false;
-            showError($("[data-move-error]", target), e);
-          } finally {
-            pending = false;
-            controls.forEach((control) => (control.disabled = false));
-            form.removeAttribute("aria-busy");
-          }
-        },
-      );
+      const operation = moveRequest();
+      target.innerHTML = `<form class="stack" data-move-form><details data-move-options><summary>${t("Choose an available time", "Elegir un horario disponible")}</summary><div data-owner-picker></div></details><label class="field">${t("New start time", "Nuevo horario de inicio")} · ${esc(saved.timezone)}<input type="datetime-local" name="start" value="${localInput(b.start, saved.timezone)}" required></label><p data-move-review role="status"></p><p class="help-text">${t("Calendar conflicts and notice are checked before the change is accepted. You can override the guest change deadline.", "Se comprueban los conflictos y la antelación antes de aceptar el cambio. Puedes modificar la reserva después del plazo del invitado.")}</p>${bookingMessageField()}<button class="button" type="submit">${t("Confirm new time", "Confirmar nuevo horario")}</button><div data-move-error></div></form>`;
+      const moveForm = $<HTMLFormElement>("[data-move-form]", target);
+      const selected = attachOwnerPicker(moveForm, b, saved);
+      $("summary", moveForm).focus();
+      moveForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (pending) return;
+        const form = event.currentTarget as HTMLFormElement;
+        const data = new FormData(form);
+        const start = selected();
+        if (!start) return;
+        const message = String(data.get("message") || "").trim();
+        const requestId = operation(start, message);
+        pending = true;
+        const controls = $$<
+          | HTMLButtonElement
+          | HTMLInputElement
+          | HTMLTextAreaElement
+          | HTMLSelectElement
+        >(
+          "button:enabled, input:enabled, textarea:enabled, select:enabled",
+          form,
+        );
+        controls.forEach((control) => (control.disabled = true));
+        form.setAttribute("aria-busy", "true");
+        $("[data-move-error]", target).hidden = true;
+        try {
+          await api.request(`/admin/bookings/${b.id}/reschedule`, {
+            method: "POST",
+            body: { start, message, requestId },
+          });
+          await refreshBookings();
+        } catch (e) {
+          $("[data-move-error]", target).hidden = false;
+          showError($("[data-move-error]", target), e);
+        } finally {
+          pending = false;
+          controls.forEach((control) => (control.disabled = false));
+          form.removeAttribute("aria-busy");
+        }
+      });
     }),
   );
 }
@@ -1009,7 +1196,7 @@ async function save() {
     dirty();
   }
 }
-async function logout() {
+async function logout(everywhere = false) {
   if (
     !guard.confirmTransition(
       t(
@@ -1019,7 +1206,29 @@ async function logout() {
     )
   )
     return;
-  await api.request("/admin/logout", { method: "POST", body: {} });
+  if (
+    everywhere &&
+    !(await confirmAction(
+      t("Sign out everywhere?", "¿Cerrar sesión en todos los dispositivos?"),
+      t(
+        "This ends all sessions, including this one, and invalidates unused sign-in links. Your calendar connections stay active.",
+        "Se cerrarán todas las sesiones, incluida esta, y se anularán los enlaces de acceso sin usar. Tus calendarios seguirán conectados.",
+      ),
+      t("Sign out everywhere", "Cerrar sesión en todos los dispositivos"),
+    ))
+  )
+    return;
+  try {
+    await api.request(everywhere ? "/admin/logout-all" : "/admin/logout", {
+      method: "POST",
+      body: {},
+    });
+  } catch (e) {
+    showError($("[data-global-error]", app), e);
+    return;
+  }
+  clearMovePickers();
+  bookings = [];
   baseline = JSON.stringify(settings);
   await login();
 }
@@ -1056,8 +1265,8 @@ async function login() {
         status.className = "notice success";
         status.setAttribute("role", "status");
         status.textContent = t(
-          "If this is the owner email, a sign-in link is on its way. Check your inbox.",
-          "Si este es el correo de administración, recibirás un enlace de acceso. Revisa tu bandeja de entrada.",
+          "Check the owner inbox and spam folder for a recent link. If none arrives, wait 15 minutes before trying again.",
+          "Busca un enlace reciente en la bandeja de entrada y en el correo no deseado de la cuenta de administración. Si no llega, espera 15 minutos antes de volver a intentarlo.",
         );
       } catch (e) {
         showError($("[data-login-status]", app), e);

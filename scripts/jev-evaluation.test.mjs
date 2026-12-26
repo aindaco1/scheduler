@@ -5,10 +5,24 @@ import { evaluateJevCases } from "@dustwave/test-core/jev";
 import {
   budget,
   exitCode,
+  jevFailureStatus,
   loadPolicy,
   summarize,
   reviewMarkdown,
 } from "./jev-evaluation.mjs";
+
+test("Jev diagnostics only accept the transport's exact HTTP status", () => {
+  assert.equal(jevFailureStatus(new Error("Cloudflare HTTP 401")), 401);
+  assert.equal(jevFailureStatus(new Error("Cloudflare HTTP 403")), 403);
+  for (const value of [
+    "Cloudflare HTTP 401 with details",
+    "provider body",
+    "Cloudflare HTTP 000",
+    "Cloudflare HTTP 503\nprivate",
+  ])
+    assert.equal(jevFailureStatus(new Error(value)), undefined);
+  assert.equal(jevFailureStatus(null), undefined);
+});
 
 const policy = { minimumMargin: 0.1, models: ["jev-1.13.0"] };
 const corpus = [

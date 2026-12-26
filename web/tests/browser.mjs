@@ -129,7 +129,14 @@ async function apiFixture(route) {
   let status = 200;
   if (path === "/api/config")
     payload = { settings, turnstileSiteKey: "fixture-key", ready: true };
-  else if (path === "/api/availability") {
+  else if (
+    path === "/api/availability" ||
+    path === "/api/admin/bookings/fixture-booking/availability"
+  ) {
+    if (path.startsWith("/api/admin/")) {
+      assert.deepEqual([...url.searchParams.keys()], ["from", "to"]);
+      assert.equal(route.request().headers().authorization, undefined);
+    }
     if (url.searchParams.has("booking")) {
       assert.equal(url.searchParams.has("token"), false);
       assert.equal(
@@ -252,6 +259,9 @@ async function apiFixture(route) {
       icloud: { connected: true },
       zoom: { connected: true },
       ready: !connectionIssues.length,
+      revision,
+      lastVerified: start - 4 * 86400000,
+      heldMail: 1,
       issues: connectionIssues,
       calendars: [
         { id: "primary", name: "Personal", provider: "google", writable: true },
@@ -407,11 +417,16 @@ try {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark" });
   const toggle = page.getByRole("button", { name: "Modo oscuro" });
-  await page.getByRole("button", { name: "Modo oscuro", pressed: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Modo oscuro", pressed: true })
+    .waitFor();
   await toggle.press("Space");
   assert.equal(await toggle.getAttribute("aria-pressed"), "false");
   await toggle.click();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.appearance), "system");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.appearance),
+    "system",
+  );
   await axe("Spanish dark mobile");
   assert.equal(
     await page.evaluate(
@@ -426,14 +441,34 @@ try {
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: "light" });
+  booking.timezone = "Asia/Tokyo";
   await page.goto(base + "/admin/");
   await page.getByRole("heading", { name: "Your schedule" }).waitFor();
   await axe("admin bookings");
   await page.getByRole("button", { name: "Reschedule", exact: true }).click();
   const ownerMoveForm = page.locator("[data-move-form]");
-  await ownerMoveForm
-    .locator("[name=start]")
-    .fill(new Date(start + 2 * 3600000).toISOString().slice(0, 16));
+  const moveInput = ownerMoveForm.locator("[name=start]");
+  for (const value of ["2027-03-14T02:30", "2027-11-07T01:30"]) {
+    await moveInput.fill(value);
+    assert.match(
+      await moveInput.evaluate((el) => el.validationMessage),
+      /missing or repeated/,
+    );
+  }
+  await ownerMoveForm.locator("summary").press("Enter");
+  const choice = ownerMoveForm.locator("[data-slot]").nth(1);
+  await choice.waitFor();
+  const selectedISO = await choice.getAttribute("data-slot");
+  await choice.press("Enter");
+  assert.equal(await moveInput.evaluate((el) => el.validationMessage), "");
+  assert.match(
+    await ownerMoveForm.locator("[data-move-review]").textContent(),
+    /America\/Denver/,
+  );
+  assert.match(
+    await ownerMoveForm.locator("[data-move-review]").textContent(),
+    /Guest time.*Asia\/Tokyo/,
+  );
   await ownerMoveForm.getByLabel("Message to guest (optional)").fill(ownerNote);
   await axe("owner reschedule message");
   await page.screenshot({
@@ -444,6 +479,7 @@ try {
     .getByRole("button", { name: "Confirm new time", exact: true })
     .click();
   await ownerMoveForm.getByRole("alert").waitFor();
+  assert.ok(await ownerMoveForm.locator("[data-prev]").isDisabled());
   assert.equal(
     await ownerMoveForm.getByLabel("Message to guest (optional)").inputValue(),
     ownerNote,
@@ -453,6 +489,7 @@ try {
     .click();
   await ownerMoveForm.waitFor({ state: "detached" });
   assert.equal(ownerRescheduleBodies.length, 2);
+  assert.equal(ownerRescheduleBodies[0].start, selectedISO);
   assert.deepEqual(ownerRescheduleBodies[0], ownerRescheduleBodies[1]);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
@@ -750,7 +787,11 @@ try {
   }
   connectionIssues = [];
   await page.locator("[data-verify]").click();
-  await page.getByText("Ready to book", { exact: true }).waitFor();
+  await page.getByText("Configured", { exact: true }).waitFor();
+  assert.match(
+    await page.locator("[data-setup]").textContent(),
+    /Last successful conflict check.*Held email messages · 1/,
+  );
   // All desktop tabs survive refresh; saved rules are loaded from the API.
   for (const [name, id] of [
     ["Bookings", "bookings"],
@@ -891,6 +932,23 @@ try {
   await page
     .getByLabel("Mensaje para el invitado (opcional)")
     .fill("Gracias por tu comprensión.\nNos vemos pronto.");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.locator("[data-move-options] summary").press("Enter");
+  const mobileSlots = page.locator("[data-owner-picker] [data-slot]");
+  await mobileSlots.first().waitFor();
+  await axe("Spanish owner picker mobile");
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+  await mobileSlots.first().press("Enter");
+  assert.equal(
+    await page.locator("[data-move-form] textarea").inputValue(),
+    "Gracias por tu comprensión.\nNos vemos pronto.",
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
   await axe("Spanish owner reschedule message mobile");
   assert.equal(
     await page.evaluate(
@@ -1033,6 +1091,22 @@ try {
     .getByRole("tab", { name: "Settings", exact: true })
     .click();
   await preferencePage.locator("#panel-settings").waitFor({ state: "visible" });
+  await preferencePage.locator("[data-logout-all]").click();
+  await preferencePage.getByRole("dialog").getByText("Go back").click();
+  assert.ok(await preferencePage.locator("[data-logout-all]").isVisible());
+  await preferencePage.route("https://challenges.cloudflare.com/**", (route) =>
+    route.abort(),
+  );
+  await preferencePage.route("**/api/admin/logout-all", (route) => {
+    assert.equal(route.request().method(), "POST");
+    return route.fulfill({ json: { ok: true } });
+  });
+  await preferencePage.locator("[data-logout-all]").click();
+  await preferencePage
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sign out everywhere" })
+    .click();
+  await preferencePage.locator("[data-login]").waitFor();
   await preferenceContext.close();
   await checkQuality(browser, base, apiFixture, bookingPath);
   await checkAvailableDates(browser, base, apiFixture, settings, bookingPath);

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.0.12 — 2026-12-26
+
+- Count bookings across the whole owner date when applying a daily limit, including a 25-hour day. Listing, booking and rescheduling use the same local window.
+- Show UTC offsets for repeated clock times in the picker, review, dashboard, private management and newly composed mail. Guest move confirmation also identifies the saved email time zone when it differs.
+- Limit new owner sign-in links to three per 15 minutes across networks. Add **Sign out everywhere** to revoke all sessions, outstanding links and pending OAuth authorizations.
+- Let owners pick an available time for an existing meeting and compare it with the guest’s local time. Manual entry uses the saved schedule zone. Unchanged move retries reuse the request ID.
+- Show saved setup, the last successful calendar conflict check and held email in Settings. Distinguish a paused page from missing configuration, lost access and temporary failures.
+- Remove metadata from new logo uploads. Read both legacy and versioned encrypted records and support opt-in writes bound to a provider, booking or mail job. Follow the [reader-first rollout](docs/OPERATIONS.md#encrypted-record-upgrades).
+- Report the HTTP status of failed Jev requests without logging provider details. Keep the evaluation credential out of build and test subprocesses.
 - Use the shared Platform 0.84.0 dark mode button in both languages. Selecting the current device theme resumes automatic switching.
 
 ## 1.0.11 — 2026-12-17

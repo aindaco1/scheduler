@@ -11,6 +11,7 @@ import {
   statusLabel,
   safeHttps,
   confirmAction,
+  moveRequest,
   showError,
   errorText,
   prefix,
@@ -135,7 +136,7 @@ async function reschedule() {
       timezone: booking.timezone,
       booking: id,
       token,
-      onSelect: (iso) => void changeTime(iso),
+      onSelect: (iso, zone) => void changeTime(iso, zone),
     });
     $("[data-picker]", panel).scrollIntoView({
       behavior: "smooth",
@@ -145,12 +146,16 @@ async function reschedule() {
     showError(panel, e);
   }
 }
-async function changeTime(start: string) {
+let moveId = moveRequest();
+async function changeTime(start: string, zone: string) {
   if (busy) return;
   if (
     !(await confirmAction(
       t("Move your meeting?", "¿Cambiar el horario?"),
-      dateLabel(start, booking.timezone),
+      `${dateLabel(start, zone)} (${zone})` +
+        (zone === booking.timezone
+          ? ""
+          : ` · ${t("Email time", "Hora en el correo")}: ${dateLabel(start, booking.timezone)} (${booking.timezone})`),
       t("Confirm new time", "Confirmar nuevo horario"),
     ))
   )
@@ -161,9 +166,10 @@ async function changeTime(start: string) {
       `/bookings/${encodeURIComponent(id)}/reschedule`,
       {
         method: "POST",
-        body: { token, start, requestId: crypto.randomUUID() },
+        body: { token, start, requestId: moveId(start) },
       },
     )) as { booking: PublicBooking };
+    moveId = moveRequest();
     booking = result.booking;
     render();
     focusHeading();

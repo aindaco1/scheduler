@@ -11,6 +11,7 @@ export default defineConfig({
           OWNER_SLUG: "alonso",
           SESSION_SECRET: "test-session-secret-at-least-32-characters",
           ENCRYPTION_KEY: "test-encryption-secret-at-least-32-characters",
+          ENCRYPTION_WRITE_VERSION: "v1",
           ADMIN_EMAIL: "owner@example.com",
           RESEND_API_KEY: "test-key",
           EMAIL_FROM: "Scheduler <bookings@example.com>",

@@ -31,6 +31,14 @@ The Check workflow runs on pushes, pull requests and a weekly schedule with read
 
 Google OAuth applications left in external Testing can receive short-lived refresh tokens. Review Google's current publishing/verification requirements for the intended personal deployment. Supply the scheduler home and privacy pages when configuring consent. A production deployment is not evidence that Google/iCloud/Zoom authorization or recipient delivery has been verified.
 
+### Owner access and diagnostics
+
+After three new links in 15 minutes, additional requests across networks return the same message and send no mail. The separate per-IP limit and Turnstile still apply. Check the owner inbox and spam folder for a recent unused link, wait for the window to reset, then check Resend delivery history and sender configuration if the problem persists.
+
+Use **Settings → Other → Sign out everywhere** after losing a device. Confirming signs out this browser too. Unused links and pending OAuth authorizations expire immediately. Connected calendars, bookings and their mail jobs remain in place. Revoke compromised provider credentials at the provider as well.
+
+**Settings → Calendar connections** describes the saved schedule. A configured page may be intentionally paused. After a save, use **Verify connections** to refresh the checklist. The displayed time is the last successful conflict read for those calendar dependencies. A cached listing does not advance it. A later failure still closes availability. A successful read does not establish Zoom access or mail delivery. Review any held messages in [Resend delivery history](#email-delivery-and-held-failures) before a manual resend. The count stops at 100+.
+
 ### Zoom reconnection and app replacement
 
 The Zoom **Connected** badge means Scheduler has a saved connection record. It
@@ -70,6 +78,8 @@ host/guest admission only with the owner's selected time and consenting recipien
 record provider and recipient outcomes separately from deployment.
 
 ## Booking consistency and recovery
+
+To move an existing meeting, open **Bookings → Reschedule → Choose an available time**. The picker starts in the saved schedule zone. Review the guest’s time and the optional message before confirming. Manual entry stays in the saved schedule zone even if the device is travelling. For a repeated hour choose the desired UTC offset in the picker. A nonexistent local time cannot be submitted. On a lost response retry the unchanged move in place or refresh the booking before starting another operation.
 
 The public booking and guest rescheduling pickers show seven dates with available slots per page, starting after minimum notice. Fully unavailable dates are skipped, including weekends, blackouts and fully booked days. Next shows the next seven available dates; the final page may contain fewer. Dates use the visitor's selected time zone, every slot on one date stays on that page, and the label names the first and last displayed dates. The configured booking horizon remains measured from the visit time, not from the first available date. If minimum notice reaches the horizon, the picker shows no availability without making a date-range request.
 
@@ -152,7 +162,14 @@ For a real incident:
 5. Reconcile affected Google event IDs, Zoom reference/attempt markers, local reservations and Resend idempotency/history. Keep uncertain slots reserved. Mail beyond the deduplication window stays held. Re-enable only reviewed operations with their original IDs; do not manufacture replacement events or resend automatically.
 6. Restore the audited application on the same namespace, verify fresh conflicts and authorized access, rearm only reconciled jobs, and reopen bookings deliberately. Record deployed/provider/recipient outcomes independently.
 
-Disconnect removes local provider credentials and pauses bookings; revoke compromised credentials in the provider account as a separate step. For an encryption-key rotation, preserve the old key, stop writers, re-encrypt every encrypted config/booking/job value with a deliberate migration, verify decryptability and recovery, then switch keys. Changing `ENCRYPTION_KEY` directly is not a rotation procedure. Revoke all owner sessions by clearing the session token records during controlled maintenance; changing `SESSION_SECRET` alone does not invalidate stored opaque sessions.
+Disconnect removes local provider credentials and pauses bookings; revoke compromised credentials in the provider account as a separate step. For an encryption-key rotation, preserve the old key, stop writers, re-encrypt every encrypted config/booking/job value with a deliberate migration, verify decryptability and recovery, then switch keys. Changing `ENCRYPTION_KEY` directly is not a rotation procedure. Use **Sign out everywhere** for normal session revocation and clear all tokens during a restore. Changing `SESSION_SECRET` alone leaves stored opaque sessions valid.
+
+### Encrypted record upgrades
+
+1. Preserve the existing `ENCRYPTION_KEY` and namespace. Deploy the dual reader with `ENCRYPTION_WRITE_VERSION` absent or set to `legacy`. Keep this build as a rollback target. The first release still writes the original base64 format.
+2. Verify mixed records and quarantine with the isolated drill in [Backup and recovery](#backup-and-recovery). The local fixture restores SQL only. Verify the real bookmark, KV and alarm lifecycle in the separate disposable namespace before activation. Confirm every running reader and rollback target accepts both formats.
+3. In a later release set the non-secret Worker variable `ENCRYPTION_WRITE_VERSION` to `v1` in `wrangler.jsonc` under `vars`. New writes use `v1.` followed by base64 of the random IV and AES-GCM ciphertext with its tag. The authenticated context includes the format and exact provider key, booking ID or mail job ID. Read existing ciphertext in place. Refreshes and new writes adopt the selected version, with no bulk rewrite or guest-link change.
+4. If a record fails authentication or uses an unknown version, stop and preserve the record, key and original identity. Verify the deployment configuration and restore history. Never retry that record under a different purpose. To stop new versioned writes, restore `legacy` on a dual reader. After the first bound write, a Worker that only reads the original format is unsafe even if new writes have reverted.
 
 ## Live acceptance procedure
 
@@ -209,6 +226,8 @@ The initial HTML includes meeting-specific titles/descriptions, Open Graph/X car
 Settings is ordered Your booking page, Booking boundaries, Reminders, Automatic blackouts, Calendar connections, then Other. Set default video/in-person gaps under Booking boundaries; override a type's Gap (minutes) in Meeting types. The shared gap policy governs availability and reservations, while existing bookings retain their gap snapshots.
 
 Upload a PNG or JPEG logo under Your booking page. The maximum is 1,000,000 bytes and 2048 pixels per side; 512 × 512 is recommended. A transparent PNG works well across themes. The preview appears after upload; Save changes publishes it. Remove logo returns to the Scheduler icon after saving. Existing HTTPS logos remain usable and visible without re-uploading.
+
+The dashboard decodes a static image, applies its orientation and draws it to a canvas. The preview uses this encoded image. Both the input and encoded file must fit the limits. JPEG encoding can change pixels slightly. The Worker removes container metadata before hashing and storing the draft. If conversion fails, resize or export a simpler image and try again. To remove metadata from an older published image, upload it again and save. Clients may retain previously cached copies for one day.
 
 The existing SQLite Durable Object stores image bytes separately from settings, using content hashes for URLs. Uploads require an authenticated same-origin request, bounded bytes and validated raster headers/dimensions. Only the saved image is served publicly, with a fixed image MIME, nosniff, and a one-day immutable cache policy. The active image and ten recent drafts are retained; an evicted draft must be re-uploaded before saving. This avoids another storage binding and stays below Cloudflare's [2 MB SQLite row limit](https://developers.cloudflare.com/durable-objects/platform/limits/).
 

@@ -158,6 +158,12 @@ export async function checkResponsiveAdmin(
             }
           }
           if (tab === "settings") {
+            assert.match(
+              await page.locator("[data-setup]").textContent(),
+              locale === "es"
+                ? /Mensajes de correo retenidos/
+                : /Held email messages/,
+            );
             assert.equal(
               await page
                 .locator("#panel-settings .panel")

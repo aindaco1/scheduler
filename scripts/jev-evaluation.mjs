@@ -178,6 +178,13 @@ export function reviewMarkdown(report, corpus, metadata, approvals = []) {
   return lines.join("\n");
 }
 
+// Keep the shared transport's redaction boundary. Only an HTTP status is
+// actionable here, never a response body, account, request or credential.
+export function jevFailureStatus(error) {
+  const status = /^Cloudflare HTTP ([1-5]\d{2})$/.exec(error?.message)?.[1];
+  return status ? Number(status) : undefined;
+}
+
 async function credentials() {
   const { config } = await readProject(path.join(ROOT, "wrangler.jsonc"));
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || config.account_id;
@@ -254,11 +261,13 @@ export async function main(args = process.argv.slice(2)) {
     `Jev evidence: ${path.relative(ROOT, output)} (${dryRun ? "preview; no model calls" : "live gate"})`,
   );
   const capturePath = path.join(output, "rendered.json");
+  const checksEnv = { ...process.env, SCHEDULER_JEV_OUTPUT: capturePath };
+  delete checksEnv.CLOUDFLARE_API_TOKEN;
   const run = (script) =>
     execFileSync("npm", ["run", script], {
       cwd: ROOT,
       stdio: "inherit",
-      env: { ...process.env, SCHEDULER_JEV_OUTPUT: capturePath },
+      env: checksEnv,
     });
   if (fullCheck) run("check:offline");
   else {
@@ -351,7 +360,15 @@ export async function main(args = process.argv.slice(2)) {
       policy,
       maxQuestions: MAX_QUESTIONS,
       onProgress,
-      call: (request) => callCloudflareJev(request, auth),
+      call: async (request) => {
+        try {
+          return await callCloudflareJev(request, auth);
+        } catch (error) {
+          const status = jevFailureStatus(error);
+          if (status) console.error(`Jev request returned HTTP ${status}.`);
+          throw error;
+        }
+      },
     });
   }
   console.log(

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { auditPage } from "./accessibility.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
@@ -31,8 +32,16 @@ export async function checkSettingsEnhancements(
       });
     }
     assert.equal(route.request().method(), "POST");
-    assert.equal(route.request().headers()["content-type"], "image/png");
-    assert.deepEqual(route.request().postDataBuffer(), imageBytes);
+    const body = route.request().postDataBuffer();
+    const metadata = await sharp(body).metadata();
+    assert.equal(metadata.exif, undefined);
+    assert.equal(body.includes(Buffer.from("private fixture")), false);
+    if (route.request().headers()["content-type"] === "image/jpeg") {
+      assert.deepEqual([metadata.width, metadata.height], [8, 16]);
+    } else {
+      assert.equal(route.request().headers()["content-type"], "image/png");
+      assert.deepEqual(body, imageBytes);
+    }
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ url: logoUrl }),
@@ -77,7 +86,7 @@ export async function checkSettingsEnhancements(
       /Family ⚠️/,
     );
     assert.equal(
-      await page.getByText("Ready to book", { exact: true }).count(),
+      await page.getByText("Configured", { exact: true }).count(),
       1,
     );
     assert.deepEqual(
@@ -371,7 +380,23 @@ export async function checkSettingsEnhancements(
     await selectLogo(imageBytes);
     await page.locator("[data-logo-error][role=alert]").waitFor();
     assert.equal(settings.brand.logoUrl, originalLogo);
-    await selectLogo(imageBytes);
+    const rotated = await sharp({
+      create: { width: 16, height: 8, channels: 3, background: "red" },
+    })
+      .withMetadata({ orientation: 6 })
+      .withExifMerge({ IFD0: { Artist: "private fixture" } })
+      .jpeg()
+      .toBuffer();
+    await selectLogo(rotated, "image/jpeg");
+    await page.locator('.logo-preview img[src^="data:image/jpeg"]').waitFor();
+    assert.equal(settings.brand.logoUrl, originalLogo);
+    const annotated = await sharp(imageBytes)
+      .withExif({ IFD0: { Artist: "private fixture" } })
+      .png()
+      .toBuffer();
+    assert.ok(annotated.includes(Buffer.from("private fixture")));
+    await selectLogo(annotated);
+    await page.locator('.logo-preview img[src^="data:image/png"]').waitFor();
     await page
       .getByText("Image ready. Save changes to publish it.", { exact: true })
       .waitFor();

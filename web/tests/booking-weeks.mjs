@@ -384,6 +384,78 @@ export async function checkAvailableDates(
       await page.locator("[data-week]").textContent(),
       "No dates available",
     );
+    localSettings.noticeHours = 0;
+    localSettings.horizonDays = 2;
+    const repeated = ["2026-11-01T07:00:00.000Z", "2026-11-01T08:00:00.000Z"];
+    await page.route("**/api/availability?*", (route) =>
+      route.fulfill({ json: { slots: repeated } }),
+    );
+    for (const spanish of [false, true]) {
+      await open("2026-10-31T20:00:00Z", spanish);
+      const slots = page.locator("[data-slot]");
+      for (const [index, offset] of ["UTC-06:00", "UTC-07:00"].entries()) {
+        assert.ok((await slots.nth(index).textContent()).includes(offset));
+        assert.ok(
+          (await slots.nth(index).getAttribute("aria-label")).includes(offset),
+        );
+        assert.equal(
+          await slots.nth(index).getAttribute("data-slot"),
+          repeated[index],
+        );
+      }
+      await slots.last().click();
+      assert.ok(
+        (await page.locator(".booking-review").textContent()).includes(
+          "UTC-07:00",
+        ),
+      );
+    }
+    // A guest travelling to Tokyo chooses the later Denver occurrence.
+    // Lose the first response, retry unchanged, then poll the final record.
+    fixtureBooking.cancelUntil = now + 86400000;
+    fixtureBooking.start = now + 90000000;
+    fixtureBooking.end = fixtureBooking.start + 1800000;
+    const moves = [];
+    await page.route(
+      "**/api/bookings/available-dates-fixture/reschedule",
+      (route) => {
+        moves.push(route.request().postDataJSON());
+        if (moves.length === 1)
+          return route.fulfill({
+            status: 503,
+            json: { error: "service_unavailable" },
+          });
+        const pending = { ...fixtureBooking, status: "rescheduling" };
+        fixtureBooking.start = Date.parse(moves[1].start);
+        fixtureBooking.end = fixtureBooking.start + 1800000;
+        return route.fulfill({ json: { booking: pending } });
+      },
+    );
+    await page.goto(
+      base + "/manage/#id=available-dates-fixture&token=fixture-private-token",
+    );
+    await loaded(() => page.locator("[data-reschedule]").click());
+    await loaded(() => page.locator("[data-zone]").selectOption("Asia/Tokyo"));
+    for (let i = 0; i < 2; i++) {
+      await page.locator("[data-slot]").last().click();
+      const dialog = page.getByRole("dialog");
+      assert.match(
+        await dialog.textContent(),
+        /Asia\/Tokyo.*Email time.*UTC-07:00.*America\/Denver/,
+      );
+      await dialog.getByRole("button", { name: "Confirm new time" }).click();
+      if (!i) await page.locator("[data-error][role=alert]").waitFor();
+    }
+    await page
+      .getByRole("heading", { name: "Getting your meeting ready." })
+      .waitFor();
+    await page.getByRole("heading", { name: "You’re booked." }).waitFor();
+    assert.equal(moves[0].start, repeated[1]);
+    assert.deepEqual(moves[1], moves[0]);
+    assert.match(
+      await page.locator(".booking-review").textContent(),
+      /UTC-07:00/,
+    );
     assert.deepEqual(errors, []);
     console.log(
       "Available-date paging passed: seven nonempty dates, notice, horizon, DST, private rescheduling, location retention and provider failures.",

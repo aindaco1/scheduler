@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { env, SELF, runInDurableObject } from "cloudflare:test";
 import { sha256Hex } from "../src/security";
-import { validateLogo } from "../src/logo";
+import { cleanLogo, validateLogo } from "../src/logo";
 import { LOGO_MAX_BYTES } from "../src/logo-policy";
 
 const png = Uint8Array.from(
@@ -10,6 +10,45 @@ const png = Uint8Array.from(
   ),
   (c) => c.charCodeAt(0),
 );
+// Two green pixels, progressive JPEG with multiple entropy-coded scans.
+const jpeg = Uint8Array.from(
+  atob(
+    "/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wgARCAABAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUAQEAAAAAAAAAAAAAAAAAAAAF/9oADAMBAAIQAxAAAAGbA4H/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAEFAn//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/AX//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/AX//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAY/An//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/IX//2gAMAwEAAgADAAAAEPP/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EH//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EH//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EH//2Q==",
+  ),
+  (c) => c.charCodeAt(0),
+);
+const text = new TextEncoder().encode("Exif\0\0GPS private fixture");
+function taggedPng() {
+  const chunks = ["tEXt", "zTXt", "iTXt", "eXIf", "iCCP"].flatMap((name) => [
+    0,
+    0,
+    0,
+    text.length,
+    ...new TextEncoder().encode(name),
+    ...text,
+    0,
+    0,
+    0,
+    0,
+  ]);
+  return new Uint8Array([...png.slice(0, 33), ...chunks, ...png.slice(33)]);
+}
+function taggedJpeg() {
+  const marker = (id: number) => [255, id, 0, text.length + 2, ...text];
+  const middle =
+    jpeg.findIndex(
+      (value, i) => value === 0xda && i > 265 && jpeg[i - 1] === 255,
+    ) - 1;
+  expect(middle).toBeGreaterThan(0);
+  return new Uint8Array([
+    ...jpeg.slice(0, 2),
+    ...marker(0xe1),
+    ...jpeg.slice(2, middle),
+    ...marker(0xfe),
+    ...marker(0xed),
+    ...jpeg.slice(middle),
+  ]);
+}
 const origin = "https://scheduler.example";
 
 describe("logo upload", () => {
@@ -33,6 +72,27 @@ describe("logo upload", () => {
     expect(() =>
       validateLogo(new Uint8Array(LOGO_MAX_BYTES + 1), "image/png"),
     ).toThrow("logo_too_large");
+  });
+  it("strips private chunks and inter-scan comments before hashing or storing", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    for (const [type, tagged, original] of [
+      ["image/png", taggedPng(), png],
+      ["image/jpeg", taggedJpeg(), jpeg],
+    ] as const) {
+      expect(cleanLogo(tagged, type).bytes).toEqual(original);
+      const upload = await stub.uploadLogo(tagged, type);
+      expect(upload).toEqual(await stub.uploadLogo(original, type));
+      const config = await stub.getSettings();
+      config.settings.brand.logoUrl = upload.url;
+      await stub.updateSettings(config.settings, config.revision);
+      const broken = tagged.slice();
+      broken[type === "image/png" ? 33 : 4] = 255;
+      await expect(
+        Promise.resolve(stub.uploadLogo(broken, type)),
+      ).rejects.toMatchObject({ code: "invalid_logo" });
+      const published = await stub.getLogo(upload.url.split("/").pop()!);
+      expect(new Uint8Array(await published.arrayBuffer())).toEqual(original);
+    }
   });
   it("requires same-origin authentication and publishes only after a settings save", async () => {
     const stub = env.SCHEDULER.getByName("alonso");
@@ -71,7 +131,7 @@ describe("logo upload", () => {
       (await upload(png, true, origin, { "Content-Type": "image/svg+xml" }))
         .status,
     ).toBe(400);
-    const response = await upload(png);
+    const response = await upload(taggedPng());
     expect(response.status).toBe(200);
     const result = (await response.json()) as { url: string };
     expect((await SELF.fetch(result.url)).status).toBe(404);

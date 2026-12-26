@@ -907,6 +907,10 @@ describe("Coordinator recovery after overlapping actions and partial provider re
     });
     await runDurableObjectAlarm(stub);
     expect(adminAttempts).toBe(2);
+    const diagnostics = await stub.connections();
+    expect(diagnostics.heldMail).toBe(1);
+    expect(JSON.stringify(diagnostics)).not.toContain(created.booking.id);
+    expect(await stub.publicConfig()).not.toHaveProperty("heldMail");
     expect((await jobs(stub)).map((j) => j.mailKind)).toEqual(["confirmed"]);
     expect((await storedBooking(stub, created.booking.id)).error).toBe(
       "email_needs_attention",
