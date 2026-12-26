@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
+Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [transactional email changes](release-evidence/email-implementation-2026-12-26.md), [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
@@ -10,9 +10,16 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 
 ## Release verification
 
+### December 26 — transactional email and owner diagnostics
+
+- **Local** · Both dependency audits, 332 Worker tests, 124 responsive checks, 31 synthetic emails and the deployment dry run passed on the merged revision.
+- **CI** · [PR 68 and PR 69 verification](release-evidence/email-implementation-2026-12-26.md#continuous-integration) includes both trusted branch runs. [Combined main](https://github.com/aindaco1/scheduler/actions/runs/51993785151) passed all 100 Jev questions with zero blocking findings or approvals.
+- **Deployment** · Worker `1af3906a-445d-4d2b-a42f-5609cba2881c` runs [1fb40b7](https://github.com/aindaco1/scheduler/commit/1fb40b778d0097ae008b820cbfd2f40ee17250af) on all traffic. [Verification](release-evidence/email-implementation-2026-12-26.md#production) covers the existing bindings, access controls, hosted pages and 16 build assets.
+- **Providers and recipients** · Two read-only availability requests succeeded. The hosted booking and owner interface checks used synthetic responses. No live login, booking, calendar write, message or invitation was initiated. Recipient rendering and inbox placement remain unverified for this deployment.
+
 ### December 26 — transactional email review
 
-- **Local** · [Rendering and outbox evidence](release-evidence/email-review-2026-12-26.md) covers 31 synthetic messages, 307 passing Scheduler tests, 20 passing Platform tests and two temporary experiments. The [comparison](research/sendmate.md) and [plan](ROADMAP.md#transactional-email-and-delivery) describe the findings and proposed changes.
+- **Local** · [Rendering and outbox evidence](release-evidence/email-review-2026-12-26.md) covers 31 synthetic messages, 307 passing Scheduler tests, 20 passing Platform tests and two temporary experiments. The [comparison](research/sendmate.md) records the pre-change findings.
 - **CI and deployment** · Documentation only. No new CI run or deployment.
 - **Providers and recipients** · Read-only Resend and public DNS checks confirmed the documented sending domain was verified, tracking was off and DMARC was in monitoring mode. No live messages, bookings or invitations. No new recipient verification.
 
