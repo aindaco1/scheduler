@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
+Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
@@ -13,9 +13,9 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 ### December 26 — dropdown focus
 
 - **Local** · Both dependency audits and `npm run check:offline` passed, including 307 Worker tests, 40 admin and 84 public responsive checks. Separate Playwright runs covered pointer and keyboard transitions in Chromium, Firefox and WebKit with synthetic booking, guest rescheduling and dashboard data. Chromium also covered forced colors and increased contrast.
-- **CI** · [Branch check results](https://github.com/aindaco1/scheduler/actions/workflows/check.yml?query=branch%3Acodex%2Fscheduler-picker-focus) include the trusted workflow for live Jev.
-- **Deployment** · Local Wrangler dry run only.
-- **Providers and recipients** · No live bookings, invitations or emails were sent.
+- **CI** · [PR 65](https://github.com/aindaco1/scheduler/pull/65) and the trusted branch passed. The first main run failed on the English pending message. After [investigation and verification](release-evidence/focus-2026-12-26.md#english-pending-message), a [fresh full main check](https://github.com/aindaco1/scheduler/actions/runs/51983933581) passed on the same commit with 100 Jev questions and zero blocking findings.
+- **Deployment** · Worker `ec98292b-a3e0-4fe0-8215-16c70063343b` from [864a6bb](https://github.com/aindaco1/scheduler/commit/864a6bb9351a8a74d856605a8540b7675d8fbc07) served 100% of traffic. All 17 route checks and 16 asset hashes passed. [Production checks](release-evidence/focus-2026-12-26.md#production) used synthetic booking and owner data for browser interactions.
+- **Providers and recipients** · Two read-only availability checks returned HTTP 200. No live booking, calendar write, invitation or recipient test was initiated.
 
 ### December 26 — owner dashboard
 
