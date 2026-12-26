@@ -1,5 +1,5 @@
 import { calendarLocation } from "./booking-location";
-import { mailStatus, type MailHold } from "./mail-status";
+import { mailStatus } from "./mail-status";
 import { hasEnded, PAST_MEETING_DAYS } from "./booking-history";
 import { localizedText, streetAddress } from "./text";
 import { meetingGap, normalizePreferences } from "./gap-policy";
@@ -21,6 +21,7 @@ import {
   settingsSchema,
   reminderSchedule,
   type Booking,
+  type MailHold,
   type BookingInput,
   type Busy,
   type Settings,
@@ -1622,7 +1623,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
           ((e instanceof ResendApiError && !e.retryable) ||
             (e instanceof AppError && e.code === "email_needs_attention"));
         if (job.terminal)
-          job.holdReason = e instanceof ResendApiError ? "rejected" : "uncertain";
+          job.holdReason =
+            e instanceof ResendApiError ? "rejected" : "uncertain";
         job.error = job.terminal
           ? "email_needs_attention"
           : e instanceof AppError

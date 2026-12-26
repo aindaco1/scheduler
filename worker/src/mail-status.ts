@@ -1,16 +1,11 @@
-export type MailHold = "rejected" | "uncertain";
-
-export type MailIssue = {
-  audience: "guest" | "owner" | "login" | "unknown";
-  reason: MailHold | "retrying" | "expired" | "obsolete" | "unknown";
-  count: number;
-};
+import type { MailIssue } from "./model";
 
 // Project only fixed categories. Never read a payload, recipient or provider error
 // into the diagnostics response. Keep the original capped total for older clients.
 export function mailStatus(sql: SqlStorage, now: number) {
-  const rows = sql.exec<MailIssue & { held: number }>(
-    `SELECT
+  const rows = sql
+    .exec<MailIssue & { held: number }>(
+      `SELECT
        CASE WHEN j.id LIKE 'login:%' THEN 'login'
             WHEN j.data->>'mailKind'='admin_confirmed' THEN 'owner'
             WHEN j.data->>'mailKind' IN ('confirmed','reminder','rescheduled','cancelled') THEN 'guest'
@@ -30,10 +25,20 @@ export function mailStatus(sql: SqlStorage, now: number) {
      FROM jobs j LEFT JOIN bookings b ON b.id=j.data->>'bookingId'
      WHERE j.data->>'kind'='email' AND (j.data->>'terminal'=1 OR j.data->>'attempts'>0)
      GROUP BY audience,reason ORDER BY reason,audience`,
-    now,now,now,
-  ).toArray();
+      now,
+      now,
+      now,
+    )
+    .toArray();
   return {
-    heldMail: Math.min(100,rows.reduce((sum,row)=>sum+row.held,0)),
-    mailIssues: rows.map(({audience,reason,count})=>({audience,reason,count})),
+    heldMail: Math.min(
+      100,
+      rows.reduce((sum, row) => sum + row.held, 0),
+    ),
+    mailIssues: rows.map(({ audience, reason, count }) => ({
+      audience,
+      reason,
+      count,
+    })),
   };
 }

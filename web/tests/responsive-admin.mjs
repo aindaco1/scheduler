@@ -169,6 +169,12 @@ export async function checkResponsiveAdmin(
                 ? /Mensajes de correo retenidos/
                 : /Held email messages/,
             );
+            assert.match(
+              await page.locator("[data-mail]").innerText(),
+              locale === "es"
+                ? /Invitado · Rechazado por Resend · 1/
+                : /Guest · Rejected by Resend · 1/,
+            );
             assert.equal(
               await page
                 .locator("#panel-settings .fold")

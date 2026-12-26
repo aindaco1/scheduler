@@ -92,6 +92,13 @@ let revision = 1,
   bookingWrites = 0,
   credentialWrites = 0;
 let connectionIssues = [];
+let mailDiagnostics = {
+  heldMail: 1,
+  mailIssues: [
+    { audience: "guest", reason: "rejected", count: 1 },
+    { audience: "owner", reason: "retrying", count: 2 },
+  ],
+};
 const ownerRescheduleBodies = [],
   ownerCancellationBodies = [];
 const ownerNote =
@@ -261,7 +268,7 @@ async function apiFixture(route) {
       ready: !connectionIssues.length,
       revision,
       lastVerified: start - 4 * 86400000,
-      heldMail: 1,
+      ...mailDiagnostics,
       issues: connectionIssues,
       calendars: [
         { id: "primary", name: "Personal", provider: "google", writable: true },
@@ -810,6 +817,34 @@ try {
     await page.locator("[data-setup]").textContent(),
     /Last successful conflict check.*Held email messages · 1/,
   );
+  const mail = page.locator("[data-mail]");
+  assert.match(await mail.innerText(), /Guest · Rejected by Resend · 1/);
+  assert.match(await mail.innerText(), /Owner · Retry pending · 2/);
+  const originalMail = mailDiagnostics;
+  for (const [next, expected] of [
+    [{ heldMail: 100 }, "Held email messages · 100+"],
+    [
+      {
+        heldMail: 0,
+        mailIssues: [{ audience: "owner", reason: "retrying", count: 1 }],
+      },
+      "Wait for pending retries.",
+    ],
+    [
+      {
+        heldMail: 1,
+        mailIssues: [{ audience: "login", reason: "expired", count: 1 }],
+      },
+      "Do not resend expired",
+    ],
+    [{ heldMail: 0, mailIssues: [] }, ""],
+  ]) {
+    mailDiagnostics = next;
+    await page.locator("[data-verify]").click();
+    if (expected) await mail.filter({ hasText: expected }).waitFor();
+    else await mail.waitFor({ state: "detached" });
+  }
+  mailDiagnostics = originalMail;
   // All desktop tabs survive refresh; saved rules are loaded from the API.
   for (const [name, id] of [
     ["Bookings", "bookings"],
