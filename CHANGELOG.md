@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the shared Design Core caret for booking, rescheduling and dashboard menus. Preserve native keyboard controls and the system indicator in forced colors.
+
 - Show retry, rejection, uncertain delivery, expired and superseded mail counts in Calendar connections. Keep message bodies, links and recipient addresses out of the diagnostic breakdown.
 
 - Stop uncertain mail retries at the shared 23-hour cutoff and hold inconsistent attempt history for review. Recheck the window immediately before delivery.
