@@ -29,3 +29,17 @@ The candidate and requirement match [October’s review](../research/jev-resched
 On December 26 the project owner approved the exact Spanish plain-text rescheduling email for the `meaning` question under the current policy and `jev-1.13.0`. The [approval record](../../config/jev-reviews.json) retains the October candidate and requirement hashes. The [October decision](../research/jev-rescheduled-email-2026-10-13.md#owner-decision) remains part of the historical evidence.
 
 Replaying the saved report with the December approval resolved the single outstanding review. The original run remains failed. A failed judgment, changed text, requirement, policy or model, or incomplete evidence still blocks release.
+
+## Deployment
+
+[PR 59](https://github.com/aindaco1/scheduler/pull/59) passed its [PR checks](https://github.com/aindaco1/scheduler/actions/runs/51931408916) and [full branch run](https://github.com/aindaco1/scheduler/actions/runs/51931391258). [Trusted main](https://github.com/aindaco1/scheduler/actions/runs/51931702428) passed on `8084ef698bf8ace147413ad824c8ebd4e4dfcce9`. Each full run answered all 100 questions with 40 correct controls and zero blocking findings. The email, model, threshold and application source were unchanged.
+
+At 10:03 UTC, Worker `d318db8a-0596-4c5f-af53-c8b417ae8c3a` served all traffic on the existing domain with `v1` writes. The namespace, ten secret bindings and remaining settings matched the previous deployment. The [1.0.12 reader](release-1.0.12-2026-12-26.md) remains the compatible rollback target.
+
+Seventeen route checks passed, including both languages and four anonymous owner API rejections. The deployed SHA-256 hashes matched all 16 local assets. Two read-only availability requests returned HTTP 200 in 790 ms and 310 ms. No production calendar change, invitation or recipient check was initiated.
+
+## Checkout cleanup
+
+After deployment verification, the project cleanup removed build outputs, caches and test reports. Disposable CI downloads, local copies of published release archives and the isolated drill’s temporary credentials were removed. Historical release tags, the compatible reader and open dependency branches were preserved. Only branches with verified merged tips were deleted.
+
+The local database, dependency installation, read-only preview and both submodule pins were preserved. A superseded documentation draft was archived privately with the diagnostic records. All 29 protected file hashes matched after cleanup, including the archived draft.
