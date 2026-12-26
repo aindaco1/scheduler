@@ -10,6 +10,13 @@ Updated December 26, 2026. [Scheduler 1.0.13](https://github.com/aindaco1/schedu
 
 ## Release verification
 
+### December 26 — Dependabot updates
+
+- **Local** · The installed dependency tree, both dependency audits and `npm run check:offline` passed, including 304 Worker tests. All 16 browser assets matched the previous build.
+- **CI** · [PR 61](https://github.com/aindaco1/scheduler/pull/61) combined the two updates with the compatibility fixes. [Trusted branch](https://github.com/aindaco1/scheduler/actions/runs/51968652855) and [trusted main](https://github.com/aindaco1/scheduler/actions/runs/51969101317) each completed all 100 Jev questions with zero blocking findings.
+- **Deployment** · Worker `505807bd-def7-40c8-a4a2-edd05a17e1e9` from `247d5eae583bd0a27eec6313b45406bef10c0b33` received 100% of traffic. Version 1.0.13 retained `v1` writes and the same namespace. [Deployment checks](release-evidence/dependabot-2026-12-26.md#deployment) passed for 17 routes and all 16 assets.
+- **Providers and recipients** · Both read-only availability requests returned HTTP 200. No live event changes, invitations, emails or recipient tests were initiated.
+
 ### December 26 — documentation maintenance
 
 - **Local** · Documentation links and archived text verified. Both dependency audits and `npm run check:offline` passed, including all 301 Worker tests.
