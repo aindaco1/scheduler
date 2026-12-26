@@ -1,3 +1,4 @@
+import { meetingDate } from "./time-label";
 import { escapeHtml as escape } from "./text";
 import { arrivalHeading } from "./booking-location";
 import { fetchProvider } from "./provider-fetch";
@@ -37,11 +38,7 @@ export function adminBookingEmail(
   const noteLabel = es ? "Mensaje del invitado" : "Guest note";
   const dashboardLabel = es ? "Abrir panel" : "Open dashboard";
   const dashboard = origin + (es ? "/es" : "") + "/admin/";
-  const date = new Intl.DateTimeFormat(es ? "es" : "en", {
-    dateStyle: "full",
-    timeStyle: "short",
-    timeZone: settings.timezone,
-  }).format(booking.start);
+  const date = meetingDate(booking.start, settings.timezone, booking.locale);
   const duration = (booking.end - booking.start) / 60_000;
   const where = booking.joinUrl || booking.location;
   const note = booking.topic.trim();
@@ -89,11 +86,7 @@ export function bookingEmail(
       : "Your meeting has been rescheduled",
     reminder: es ? "Recordatorio de tu reunión" : "Your meeting reminder",
   };
-  const date = new Intl.DateTimeFormat(es ? "es" : "en", {
-    dateStyle: "full",
-    timeStyle: "short",
-    timeZone: booking.timezone,
-  }).format(booking.start);
+  const date = meetingDate(booking.start, booking.timezone, booking.locale);
   const where = booking.joinUrl || booking.location;
   const manage =
     origin +

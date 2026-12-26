@@ -192,11 +192,15 @@ async function oauth(
       32_768,
     );
     if (!user.id || !user.email) throw new AppError("oauth_failed", 503);
-    await stub.putConnection("google", {
-      refreshToken: data.refresh_token,
-      email: user.email,
-      accountId: user.id,
-    });
+    await stub.putConnection(
+      "google",
+      {
+        refreshToken: data.refresh_token,
+        email: user.email,
+        accountId: user.id,
+      },
+      { session },
+    );
   } else {
     const response = await fetchProvider(
       "https://api.zoom.us/v2/users/me",
@@ -206,12 +210,16 @@ async function oauth(
     if (!response.ok) throw new AppError("oauth_failed", 503);
     const user = await boundedJson<{ id: string }>(response, 32_768);
     if (!user.id) throw new AppError("oauth_failed", 503);
-    await stub.putConnection("zoom", {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      expires: Date.now() + (data.expires_in || 3600) * 1000,
-      accountId: user.id,
-    });
+    await stub.putConnection(
+      "zoom",
+      {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expires: Date.now() + (data.expires_in || 3600) * 1000,
+        accountId: user.id,
+      },
+      { session },
+    );
   }
   return Response.redirect(
     env.PUBLIC_ORIGIN + "/admin/?connected=" + provider,
@@ -377,8 +385,12 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
         await stub.uploadLogo(bytes, request.headers.get("Content-Type") || ""),
       );
     }
-    if (path === "/api/admin/logout" && method === "POST") {
-      await stub.logout(sessionToken(request));
+    if (
+      (path === "/api/admin/logout" || path === "/api/admin/logout-all") &&
+      method === "POST"
+    ) {
+      if (path === "/api/admin/logout-all") await stub.logoutAll();
+      else await stub.logout(sessionToken(request));
       return new Response(JSON.stringify({ ok: true }), {
         headers: {
           "Content-Type": "application/json",
@@ -428,6 +440,22 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
       );
     if (path === "/api/admin/bookings" && method === "GET")
       return json(await stub.listBookings());
+    const moveSlots = path.match(
+      /^\/api\/admin\/bookings\/([0-9a-f-]{36})\/availability$/,
+    );
+    if (moveSlots && method === "GET") {
+      await stub.rateLimit("owner-availability", 120, 60_000);
+      const query = url.searchParams;
+      if (query.size !== 2 || !query.has("from") || !query.has("to"))
+        throw new AppError("invalid_request");
+      return json(
+        await stub.ownerAvailability(
+          moveSlots[1],
+          Date.parse(query.get("from")!),
+          Date.parse(query.get("to")!),
+        ),
+      );
+    }
     const actionMatch = path.match(
       /^\/api\/admin\/bookings\/([0-9a-f-]{36})\/(cancel|reschedule)$/,
     );

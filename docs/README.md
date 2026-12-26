@@ -35,11 +35,12 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 
 ## Releases and future work
 
-- [Roadmap](ROADMAP.md): planned Phase 2 features, including Google Calendar reconciliation.
+- The [roadmap](ROADMAP.md) covers the remaining [Punctual rollout](ROADMAP.md#priorities-from-the-punctual-review) and Phase 2 features, including Google Calendar reconciliation.
 - [Changelog](../CHANGELOG.md): completed releases and changes under Unreleased.
 - [Release status](STATUS.md): current deployment and the limits of its verification.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
+- [December 26 implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) covers scheduling, owner workflows and privacy checks.
 - [December 12 CI maintenance](release-evidence/ci-maintenance-2026-12-12.md) covers the Node and Ruby setup actions and development tooling in PRs #42–44.
 - [October 13 CI maintenance](release-evidence/ci-maintenance-2026-10-13.md): dependency audit repair, pre-merge checks and merge evidence.
 - [October 28 CI maintenance](release-evidence/ci-maintenance-2026-10-28.md): advisory fixes, header accessibility and combined dependency PR validation.
@@ -53,6 +54,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 
 - [Phase 1 decisions](decisions/phase-1.md): agreed behaviour and editable defaults.
 - [Original scheduler research](research/scheduler-research-and-scope.md): project comparisons and initial scope.
+- The [Punctual comparison](research/punctual.md) reviews scheduling, privacy and owner workflows alongside [local daily-limit and time-label experiments](release-evidence/punctual-review-2026-12-26.md).
 - [Design and code reuse](research/design-reuse-notes.md): Pool/Store styling and shared-package references.
 - [Proton and Protoxide](research/proton-integration-notes.md): feasibility research for a direct integration.
 - [Location hours](research/location-hours.md): dated sources for the owner's initial venues.

@@ -5,6 +5,7 @@ import {
 } from "@dustwave/worker-core/crypto";
 import { fetchProvider } from "./provider-fetch";
 import { readBoundedText } from "@dustwave/worker-core/request-validation";
+import type { RuntimeEnv } from "./env";
 import { AppError } from "./model";
 
 export { randomToken, sha256Hex, timingSafeEqual };
@@ -12,48 +13,79 @@ export function requireSecret(secret: string | undefined): string {
   if (!secret || secret.length < 32) throw new AppError("setup_required", 503);
   return secret;
 }
-export async function seal(value: unknown, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
+type CipherConfig = Pick<
+  RuntimeEnv,
+  "ENCRYPTION_KEY" | "ENCRYPTION_WRITE_VERSION"
+>;
+type RecordContext =
+  `connection:${string}` | `management:${string}` | `mail:${string}`;
+const encoder = new TextEncoder();
+async function recordKey(secret: string, usage: "encrypt" | "decrypt") {
+  return crypto.subtle.importKey(
     "raw",
     await crypto.subtle.digest(
       "SHA-256",
-      new TextEncoder().encode(requireSecret(secret)),
+      encoder.encode(requireSecret(secret)),
     ),
     "AES-GCM",
     false,
-    ["encrypt"],
+    [usage],
   );
+}
+function parameters(
+  iv: Uint8Array<ArrayBuffer>,
+  context: RecordContext,
+  versioned: boolean,
+) {
+  return {
+    name: "AES-GCM",
+    iv,
+    additionalData: versioned
+      ? encoder.encode("scheduler:v1:" + context)
+      : undefined,
+  };
+}
+// Reader-first rollout. A missing flag keeps writes readable by the old Worker.
+export async function seal(
+  value: unknown,
+  env: CipherConfig,
+  context: RecordContext,
+): Promise<string> {
+  const version = env.ENCRYPTION_WRITE_VERSION ?? "legacy";
+  if (version !== "v1" && version !== "legacy")
+    throw new AppError("setup_required", 503);
+  const key = await recordKey(env.ENCRYPTION_KEY, "encrypt");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const bytes = new Uint8Array(
     await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
+      parameters(iv, context, version === "v1"),
       key,
-      new TextEncoder().encode(JSON.stringify(value)),
+      encoder.encode(JSON.stringify(value)),
     ),
   );
-  return btoa(String.fromCharCode(...iv, ...bytes));
+  return (
+    (version === "v1" ? "v1." : "") + btoa(String.fromCharCode(...iv, ...bytes))
+  );
 }
-export async function unseal<T>(value: string, secret: string): Promise<T> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(requireSecret(secret)),
-    ),
-    "AES-GCM",
-    false,
-    ["decrypt"],
+export async function unseal<T>(
+  value: string,
+  env: CipherConfig,
+  context: RecordContext,
+): Promise<T> {
+  // A period cannot occur in legacy base64. Never retry a failed decrypt.
+  const versioned = value.startsWith("v1.");
+  if (!versioned && value.includes("."))
+    throw new AppError("invalid_encrypted_record", 503);
+  const data = Uint8Array.from(atob(versioned ? value.slice(3) : value), (c) =>
+    c.charCodeAt(0),
   );
-  const data = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-  return JSON.parse(
-    new TextDecoder().decode(
-      await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: data.slice(0, 12) },
-        key,
-        data.slice(12),
-      ),
-    ),
+  const key = await recordKey(env.ENCRYPTION_KEY, "decrypt");
+  const plain = await crypto.subtle.decrypt(
+    parameters(data.slice(0, 12), context, versioned),
+    key,
+    data.subarray(12),
   );
+  return JSON.parse(new TextDecoder().decode(plain));
 }
 export async function boundedJson<T>(
   response: Response,

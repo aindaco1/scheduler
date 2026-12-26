@@ -177,7 +177,12 @@ credentials. `review.md` places flagged text beside its requirement.
 
 Use `CLOUDFLARE_ACCOUNT_ID` (otherwise the local Wrangler account configuration)
 and `CLOUDFLARE_API_TOKEN`. Locally, an existing Wrangler login is used if no token
-is set. CI requires the explicit token and never opens a login flow. Do not put
+is set. A Wrangler session that can deploy may lack Workers AI permission.
+The CI runner supplies its dedicated token to the evaluator and excludes it
+from the build and test subprocesses. On HTTP 401 or 403, check the account
+and Workers AI permission for that specific credential. The runner reports
+the status without exposing provider details. CI requires the explicit token
+and never opens a login flow. Do not put
 tokens in command arguments, fixtures, runtime secrets or committed files.
 
 Trusted main-branch pushes, main-branch manual runs and scheduled checks run the

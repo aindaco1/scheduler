@@ -27,9 +27,11 @@ it("denies every owner operation without a session before any provider request",
     ["callback/zoom", "GET"],
     ["logo", "POST"],
     ["bookings", "GET"],
+    ["bookings/11111111-2222-4333-8444-555555555555/availability", "GET"],
     ["bookings/11111111-2222-4333-8444-555555555555/cancel", "POST"],
     ["bookings/11111111-2222-4333-8444-555555555555/reschedule", "POST"],
     ["logout", "POST"],
+    ["logout-all", "POST"],
   ]) {
     const response = await worker.fetch(
       new Request("https://scheduler.example/api/admin/" + path, {
@@ -45,6 +47,16 @@ it("denies every owner operation without a session before any provider request",
 
 it("binds OAuth state to one session and provider, expires it, and consumes it once", async () => {
   const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+  await runInDurableObject(stub, async (_, state) => {
+    for (const token of ["session-one", "session-two"])
+      state.storage.sql.exec(
+        "INSERT INTO tokens VALUES(?,?,?,?)",
+        await sha256Hex(token),
+        "session",
+        Date.now() + 60000,
+        "",
+      );
+  });
   const state = await stub.oauthState("google", "session-one", "verifier");
   await expect(
     Promise.resolve(stub.consumeOauth(state, "zoom", "session-one")),
@@ -297,7 +309,8 @@ it.each(["reminder", "admin_confirmed"])(
         mailKind,
         payload: await seal(
           { to: b.email, subject: "Fixture", text: "Fixture", html: "Fixture" },
-          env.ENCRYPTION_KEY,
+          env,
+          "mail:fixture-reminder",
         ),
         firstAttemptAt: now,
         sender: env.EMAIL_FROM,

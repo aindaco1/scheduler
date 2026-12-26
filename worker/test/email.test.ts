@@ -1,3 +1,4 @@
+import { repeatedOffset } from "../src/time-label";
 import { describe, expect, it } from "vitest";
 import { adminBookingEmail, bookingEmail } from "../src/email";
 import { defaultSettings, type Booking } from "../src/model";
@@ -25,6 +26,46 @@ const booking: Booking = {
   revision: 2,
 };
 const settings = defaultSettings();
+
+describe("Repeated time labels", () => {
+  it.each([
+    ["America/Denver", "2026-11-01T07:00Z", " UTC-06:00"],
+    ["America/Denver", "2026-11-01T08:00Z", " UTC-07:00"],
+    ["Australia/Lord_Howe", "2026-04-04T14:45Z", " UTC+11:00"],
+    ["Australia/Lord_Howe", "2026-04-04T15:15Z", " UTC+10:30"],
+    ["Pacific/Chatham", "2026-04-04T13:30Z", " UTC+13:45"],
+    ["Pacific/Chatham", "2026-04-04T14:30Z", " UTC+12:45"],
+    ["America/Denver", "2026-03-08T09:00Z", ""],
+    ["Asia/Kolkata", "2026-11-01T08:00Z", ""],
+  ])("formats %s at %s", (zone, start, suffix) => {
+    expect(repeatedOffset(start, zone)).toBe(suffix);
+  });
+  it.each(["en", "es"] as const)(
+    "keeps the later instant in %s mail",
+    (locale) => {
+      const start = Date.parse("2026-11-01T08:00Z");
+      const b = { ...booking, locale, start, end: start + 1800000 };
+      for (const email of [
+        adminBookingEmail(
+          b,
+          settings,
+          "https://scheduler.example",
+          "owner@example.test",
+        ),
+        bookingEmail(
+          b,
+          settings,
+          "https://scheduler.example",
+          "fixture",
+          "rescheduled",
+        ),
+      ]) {
+        expect(email.text).toContain("UTC-07:00");
+        expect(email.html).toContain("UTC-07:00");
+      }
+    },
+  );
+});
 
 describe("Admin booking notification", () => {
   it.each(["en", "es"] as const)(

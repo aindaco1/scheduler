@@ -48,7 +48,7 @@ import {
   type Email,
 } from "./email";
 import type { RuntimeEnv } from "./env";
-import { validateLogo } from "./logo";
+import { cleanLogo } from "./logo";
 import { FreshCache, BUSY_CACHE_TTL_MS, busyWindow } from "./fresh-cache";
 
 interface Job {
@@ -76,6 +76,7 @@ interface StoredConfig {
 const active = ["pending", "confirmed", "cancelling", "rescheduling"];
 
 export class Scheduler extends DurableObject<RuntimeEnv> {
+  private loginGeneration = 0;
   private zoomRefresh?: Promise<ZoomConnection>;
   private googleAccess?: { token: string; expires: number };
   private googleRefresh?: Promise<{ token: string; expires: number }>;
@@ -142,8 +143,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     );
     return current;
   }
-  async uploadLogo(bytes: Uint8Array, contentType: string) {
-    const dimensions = validateLogo(bytes, contentType);
+  async uploadLogo(input: Uint8Array, contentType: string) {
+    const { bytes, dimensions } = cleanLogo(input, contentType);
     const hash = await crypto.subtle.digest("SHA-256", bytes);
     const id = Array.from(new Uint8Array(hash), (byte) =>
       byte.toString(16).padStart(2, "0"),
@@ -249,12 +250,31 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       cancelUntil: start - this.getSettings().settings.cancelHours * 3_600_000,
     };
   }
-  private localBusy(from: number, to: number): Busy[] {
+  private localBusy(settings: Settings, from: number, to: number): Busy[] {
+    let low = from - 86_400_000,
+      high = to + 86_400_000;
+    // On a long local day the 24-hour overlap margin can miss a booking at the other end.
+    if (settings.dailyLimit) {
+      const dayAt = (ms: number) =>
+        Temporal.Instant.fromEpochMilliseconds(ms)
+          .toZonedDateTimeISO(settings.timezone)
+          .toPlainDate();
+      low = Math.min(
+        low,
+        dayAt(from).toZonedDateTime(settings.timezone).epochMilliseconds,
+      );
+      high = Math.max(
+        high,
+        dayAt(to - 1)
+          .add({ days: 1 })
+          .toZonedDateTime(settings.timezone).epochMilliseconds,
+      );
+    }
     const rows = this.ctx.storage.sql
       .exec<{ data: string }>(
         "SELECT data FROM bookings WHERE status IN ('pending','confirmed','cancelling','rescheduling') AND (end>=? AND start<=? OR status='rescheduling') LIMIT 3000",
-        from,
-        to,
+        low,
+        high,
       )
       .toArray();
     if (rows.length === 3000) throw new AppError("calendar_incomplete", 503);
@@ -277,16 +297,28 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
   }
   private async connection<T>(provider: string): Promise<T | undefined> {
     const data = this.read<string>("connection:" + provider);
-    return data ? unseal<T>(data, this.env.ENCRYPTION_KEY) : undefined;
+    return data
+      ? unseal<T>(data, this.env, `connection:${provider}`)
+      : undefined;
   }
   async putConnection(
     provider: "google" | "icloud" | "zoom",
     value: GoogleConnection | IcloudConnection | ZoomConnection,
-    maintenance = false,
-    expectedStored?: string,
+    source?: { session: string } | { expectedStored: string },
   ) {
-    const encrypted = await seal(value, this.env.ENCRYPTION_KEY);
-    if (maintenance && this.read("connection:" + provider) !== expectedStored)
+    const encrypted = await seal(value, this.env, `connection:${provider}`);
+    // A sign-out during the provider's token exchange also cancels this callback.
+    if (
+      source &&
+      "session" in source &&
+      !this.activeSession(await sha256Hex(source.session))
+    )
+      throw new AppError("sign_in_required", 401);
+    const maintenance = source && "expectedStored" in source;
+    if (
+      maintenance &&
+      this.read("connection:" + provider) !== source.expectedStored
+    )
       throw new AppError("settings_changed", 409);
     if (provider === "zoom" && !maintenance) this.zoomRefresh = undefined;
     this.clearCalendarConnections();
@@ -326,7 +358,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     if (!stored) return;
     const connection = await unseal<IcloudConnection>(
       stored,
-      this.env.ENCRYPTION_KEY,
+      this.env,
+      "connection:icloud",
     );
     const session = new IcloudSession(connection);
     if (stored === this.read("connection:icloud")) this.appleSession = session;
@@ -341,7 +374,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       const pending = (this.googleRefresh ??= (async () => {
         const connection = await unseal<GoogleConnection>(
           stored,
-          this.env.ENCRYPTION_KEY,
+          this.env,
+          "connection:google",
         );
         return googleToken(
           connection,
@@ -369,7 +403,11 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     const stored = this.read<string>("connection:zoom");
     if (!stored) throw new AppError("zoom_not_connected", 503);
     const pending = (this.zoomRefresh ??= (async () => {
-      const c = await unseal<ZoomConnection>(stored, this.env.ENCRYPTION_KEY);
+      const c = await unseal<ZoomConnection>(
+        stored,
+        this.env,
+        "connection:zoom",
+      );
       const next = await refreshZoom(
         c,
         this.env.ZOOM_CLIENT_ID!,
@@ -377,7 +415,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       );
       if (this.read("connection:zoom") !== stored)
         throw new AppError("settings_changed", 409);
-      if (next !== c) await this.putConnection("zoom", next, true, stored);
+      if (next !== c)
+        await this.putConnection("zoom", next, { expectedStored: stored });
       return next;
     })());
     try {
@@ -471,11 +510,12 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     settings: Settings,
     from: number,
     to: number,
-    browse = false,
+    mode: "fresh" | "browse" | "candidate" = "fresh",
   ): Promise<Busy[]> {
     const issues = this.configured(settings);
     if (issues.length) throw new AppError(issues[0], 503);
     const load = async (start: number, end: number) => {
+      const revision = this.getSettings().revision;
       const [google, apple] = await Promise.all([this.google(), this.apple()]);
       const results = await Promise.all([
         google.busy(settings.googleCalendars, start, end, settings.timezone),
@@ -490,10 +530,12 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
             : Promise.reject(new AppError("icloud_not_connected", 503))
           : Promise.resolve([]),
       ]);
-      this.write("lastVerified", Date.now());
+      // Validation of an unsaved edit cannot certify the current calendars.
+      if (mode !== "candidate" && this.getSettings().revision === revision)
+        this.write("lastConflictRead", { at: Date.now(), revision });
       return results.flat();
     };
-    if (browse && this.env.CALENDAR_CACHE_ENABLED !== "false") {
+    if (mode === "browse" && this.env.CALENDAR_CACHE_ENABLED !== "false") {
       const range = busyWindow(from, to);
       const key = JSON.stringify([
         settings.googleCalendars,
@@ -527,8 +569,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
 
   async connections(verify = false) {
     if (verify) this.clearCalendarConnections();
-    const settings = this.getSettings().settings,
-      issues = this.configured(settings);
+    const { settings, revision } = this.getSettings();
+    const issues = this.configured(settings);
     const calendars: CalendarChoice[] = [];
     const gc = await this.connection<GoogleConnection>("google");
     const ic = await this.connection<IcloudConnection>("icloud");
@@ -554,6 +596,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       (a, b) =>
         a.provider.localeCompare(b.provider) || a.name.localeCompare(b.name),
     );
+    if (revision !== this.getSettings().revision)
+      throw new AppError("settings_changed", 409);
     if (verify && !issues.length) {
       try {
         await this.externalBusy(
@@ -567,14 +611,30 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         issues.push(e instanceof AppError ? e.code : "calendar_unavailable");
       }
     }
+    if (revision !== this.getSettings().revision)
+      throw new AppError("settings_changed", 409);
+    const last = this.read<{ at: number; revision: number }>(
+      "lastConflictRead",
+    );
+    // Cap counts and never return a message, identifier or recipient here.
+    const { heldMail } = this.ctx.storage.sql
+      .exec<{ heldMail: number }>(
+        "SELECT count(*) AS heldMail FROM (SELECT 1 FROM jobs WHERE json_extract(data,'$.kind')='email' AND json_extract(data,'$.terminal')=1 LIMIT 100)",
+      )
+      .one();
     return {
+      revision,
+      heldMail,
       google: { connected: !!gc, email: gc?.email },
       icloud: { connected: !!ic },
       zoom: { connected: !!this.read("connection:zoom") },
       calendars,
       ready: !issues.length,
       issues: [...new Set(issues)],
-      lastVerified: this.read<number>("lastVerified") || null,
+      lastVerified: last?.revision === revision ? last.at : null,
+      checkStale: last
+        ? last.revision !== revision
+        : !!this.read("lastVerified"),
     };
   }
   async connectIcloud(username: string, password: string) {
@@ -636,11 +696,14 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       settings.requireIcloud !== current.settings.requireIcloud ||
       settings.types.some((t) => t.enabled && t.mode === "zoom") !==
         current.settings.types.some((t) => t.enabled && t.mode === "zoom");
-    if (settings.enabled && (!current.settings.enabled || connectionsChanged)) {
+    const verify =
+      settings.enabled && (!current.settings.enabled || connectionsChanged);
+    if (verify) {
       await this.externalBusy(
         settings,
         Date.now() - 86_400_000,
         Date.now() + 86_400_000,
+        "candidate",
       );
       if (settings.types.some((t) => t.enabled && t.mode === "zoom"))
         await this.zoom();
@@ -660,7 +723,21 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     )
       throw new AppError("logo_missing");
     this.busyCache.clear();
-    this.write("settings", { settings, revision: revision + 1 });
+    const last = this.read<{ at: number; revision: number }>(
+      "lastConflictRead",
+    );
+    const reuse =
+      !connectionsChanged &&
+      settings.timezone === current.settings.timezone &&
+      last?.revision === revision;
+    this.ctx.storage.transactionSync(() => {
+      this.write("settings", { settings, revision: revision + 1 });
+      if (verify || reuse)
+        this.write("lastConflictRead", {
+          at: verify ? Date.now() : last!.at,
+          revision: revision + 1,
+        });
+    });
     return this.getSettings();
   }
   async availability(
@@ -671,20 +748,39 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     id?: string,
     token?: string,
   ) {
-    const config = this.getSettings();
-    // Pausing only stops new appointments; existing private management links remain usable.
-    if (!config.settings.enabled && !id)
-      throw new AppError("booking_paused", 503);
-    if (id) {
-      const b = await this.authorizedBooking(id, token || "", false);
-      if (typeId !== b.typeId || locationId !== b.locationId)
-        throw new AppError("invalid_request");
-      config.settings.types = config.settings.types.map((t) =>
+    const b = id
+      ? await this.authorizedBooking(id, token || "", false)
+      : undefined;
+    if (b && (typeId !== b.typeId || locationId !== b.locationId))
+      throw new AppError("invalid_request");
+    return this.listAvailability(typeId, locationId, from, to, b);
+  }
+  ownerAvailability(id: string, from: number, to: number) {
+    const b = this.booking(id);
+    if (b.status !== "confirmed") throw new AppError("booking_busy", 409);
+    return this.listAvailability(b.typeId, b.locationId, from, to, b);
+  }
+  private moveSettings(settings: Settings, b: Booking) {
+    return {
+      ...settings,
+      types: settings.types.map((t) =>
         t.id === b.typeId
           ? { ...t, duration: (b.end - b.start) / 60_000, gap: b.gap }
           : t,
-      );
-    }
+      ),
+    };
+  }
+  private async listAvailability(
+    typeId: string,
+    locationId: string,
+    from: number,
+    to: number,
+    b?: Booking,
+  ) {
+    const config = this.getSettings();
+    if (!config.settings.enabled && !b)
+      throw new AppError("booking_paused", 503);
+    if (b) config.settings = this.moveSettings(config.settings, b);
     if (
       !Number.isFinite(from) ||
       !Number.isFinite(to) ||
@@ -703,10 +799,12 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       config.settings,
       from - 4 * 3_600_000,
       to + 8 * 3_600_000,
-      true,
+      "browse",
     );
     if (this.getSettings().revision !== config.revision)
       throw new AppError("settings_changed", 409);
+    if (b && this.booking(b.id).revision !== b.revision)
+      throw new AppError("booking_busy", 409);
     return {
       slots: availableSlots(
         config.settings,
@@ -714,25 +812,29 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         locationId,
         from,
         to,
-        [...busy, ...this.localBusy(from - 86_400_000, to + 86_400_000)],
+        [...busy, ...this.localBusy(config.settings, from, to)],
         Date.now(),
-        id,
+        b?.id,
       ),
     };
   }
   async rateLimit(key: string, maximum: number, period: number) {
+    if (!this.takeLimit(key, maximum, period))
+      throw new AppError("too_many_requests", 429);
+  }
+  private takeLimit(key: string, maximum: number, period: number) {
     const now = Date.now();
-    this.ctx.storage.sql.exec("DELETE FROM limits WHERE reset<?", now);
+    this.ctx.storage.sql.exec("DELETE FROM limits WHERE reset<=?", now);
     const row = this.ctx.storage.sql
       .exec<{ count: number }>("SELECT count FROM limits WHERE key=?", key)
       .toArray()[0];
-    if (row && row.count >= maximum)
-      throw new AppError("too_many_requests", 429);
+    if (row && row.count >= maximum) return false;
     this.ctx.storage.sql.exec(
       "INSERT INTO limits(key,reset,count) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET count=count+1",
       key,
       now + period,
     );
+    return true;
   }
   private enqueue(job: Job) {
     job.created ??= Date.now();
@@ -787,7 +889,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         booking: this.present(b),
         token: await unseal<string>(
           b.managementToken!,
-          this.env.ENCRYPTION_KEY,
+          this.env,
+          `management:${b.id}`,
         ),
       };
     }
@@ -803,7 +906,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         type,
         input.locationId,
         start,
-        this.localBusy(start - 86_400_000, end + 86_400_000),
+        this.localBusy(s, start, end),
         Date.now(),
       )
     )
@@ -816,7 +919,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     const id = crypto.randomUUID(),
       token = randomToken();
     const managementHash = await sha256Hex(token),
-      managementToken = await seal(token, this.env.ENCRYPTION_KEY);
+      managementToken = await seal(token, this.env, `management:${id}`);
     const concurrent = this.ctx.storage.sql
       .exec<{ data: string }>(
         "SELECT data FROM bookings WHERE request_id=?",
@@ -831,7 +934,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         booking: this.present(prior),
         token: await unseal<string>(
           prior.managementToken!,
-          this.env.ENCRYPTION_KEY,
+          this.env,
+          `management:${prior.id}`,
         ),
       };
     }
@@ -844,7 +948,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         type,
         input.locationId,
         start,
-        [...busy, ...this.localBusy(start - 86_400_000, end + 86_400_000)],
+        [...busy, ...this.localBusy(s, start, end)],
         Date.now(),
       )
     )
@@ -960,7 +1064,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
   ) {
     const initial = await this.authorizedBooking(id, token, admin),
       config = this.getSettings(),
-      s = config.settings;
+      s = this.moveSettings(config.settings, initial);
     message = changeMessageInput.parse(message);
     if (message && !admin) throw new AppError("invalid_request", 403);
     const messageHash = await sha256Hex(message);
@@ -988,20 +1092,19 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     if (!admin && Date.now() > initial.start - s.cancelHours * 3_600_000)
       throw new AppError("management_closed", 403);
     if (initial.status !== "confirmed") throw new AppError("booking_busy", 409);
-    const { type } = resolveType(s, initial.typeId, initial.locationId);
+    const { type: snapshot } = resolveType(
+      s,
+      initial.typeId,
+      initial.locationId,
+    );
     const end = start + (initial.end - initial.start);
-    const snapshot = {
-      ...type,
-      duration: (initial.end - initial.start) / 60_000,
-      gap: initial.gap,
-    };
     if (
       !canBook(
         s,
         snapshot,
         initial.locationId,
         start,
-        this.localBusy(start - 86_400_000, end + 86_400_000),
+        this.localBusy(s, start, end),
         Date.now(),
         id,
       )
@@ -1027,7 +1130,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         snapshot,
         b.locationId,
         start,
-        [...busy, ...this.localBusy(start - 86_400_000, end + 86_400_000)],
+        [...busy, ...this.localBusy(s, start, end)],
         Date.now(),
         id,
       )
@@ -1055,14 +1158,26 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       )
     )
       return { ok: true };
+    const generation = this.loginGeneration;
     const token = randomToken(),
       hash = await sha256Hex(token);
-    const expires = Date.now() + 15 * 60_000;
+    const windowMs = 15 * 60_000;
+    const expires = Date.now() + windowMs;
+    const id = "login:" + hash;
     const payload = await seal(
-      loginEmail(email, this.env.PUBLIC_ORIGIN + "/admin/#login=" + token),
-      this.env.ENCRYPTION_KEY,
+      loginEmail(
+        this.env.ADMIN_EMAIL,
+        this.env.PUBLIC_ORIGIN + "/admin/#login=" + token,
+      ),
+      this.env,
+      `mail:${id}`,
     );
     this.ctx.storage.transactionSync(() => {
+      if (
+        generation !== this.loginGeneration ||
+        !this.takeLimit("login-mail", 3, windowMs)
+      )
+        return;
       this.ctx.storage.sql.exec(
         "INSERT INTO tokens(hash,purpose,expires,value) VALUES(?,?,?,?)",
         hash,
@@ -1071,7 +1186,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         "",
       );
       this.enqueue({
-        id: "login:" + hash,
+        id,
         kind: "email",
         payload,
         attempts: 0,
@@ -1084,7 +1199,12 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     return { ok: true };
   }
   async consumeLogin(token: string) {
-    const hash = await sha256Hex(token);
+    // No await between consuming the link and creating a revocable session.
+    const session = randomToken();
+    const [hash, sessionHash] = await Promise.all([
+      sha256Hex(token),
+      sha256Hex(session),
+    ]);
     const row = this.ctx.storage.sql
       .exec<{ expires: number }>(
         "DELETE FROM tokens WHERE hash=? AND purpose='login' RETURNING expires",
@@ -1093,10 +1213,9 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       .toArray()[0];
     if (!row || row.expires <= Date.now())
       throw new AppError("login_expired", 401);
-    const session = randomToken();
     this.ctx.storage.sql.exec(
       "INSERT INTO tokens(hash,purpose,expires,value) VALUES(?,?,?,?)",
-      await sha256Hex(session),
+      sessionHash,
       "session",
       Date.now() + 12 * 3_600_000,
       "",
@@ -1104,8 +1223,9 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     return session;
   }
   async session(token: string) {
-    if (!token) return false;
-    const hash = await sha256Hex(token);
+    return !!token && this.activeSession(await sha256Hex(token));
+  }
+  private activeSession(hash: string) {
     const row = this.ctx.storage.sql
       .exec<{ expires: number }>(
         "SELECT expires FROM tokens WHERE hash=? AND purpose='session'",
@@ -1120,15 +1240,29 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       await sha256Hex(token),
     );
   }
+  logoutAll() {
+    this.loginGeneration++;
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM tokens WHERE purpose IN ('session','login') OR purpose LIKE 'oauth:%'",
+      );
+      this.ctx.storage.sql.exec("DELETE FROM jobs WHERE id LIKE 'login:%'");
+    });
+  }
   async oauthState(provider: string, session: string, verifier: string) {
-    const state = randomToken(),
-      hash = await sha256Hex(state);
+    const state = randomToken();
+    const [hash, sessionHash] = await Promise.all([
+      sha256Hex(state),
+      sha256Hex(session),
+    ]);
+    if (!this.activeSession(sessionHash))
+      throw new AppError("sign_in_required", 401);
     this.ctx.storage.sql.exec(
       "INSERT INTO tokens(hash,purpose,expires,value) VALUES(?,?,?,?)",
       hash,
       "oauth:" + provider,
       Date.now() + 10 * 60_000,
-      JSON.stringify({ session: await sha256Hex(session), verifier }),
+      JSON.stringify({ session: sessionHash, verifier }),
     );
     return state;
   }
@@ -1144,7 +1278,10 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     if (!row || row.expires <= Date.now())
       throw new AppError("oauth_expired", 401);
     const value: { session: string; verifier: string } = JSON.parse(row.value);
-    if (!timingSafeEqual(value.session, await sha256Hex(session)))
+    if (
+      !timingSafeEqual(value.session, await sha256Hex(session)) ||
+      !this.activeSession(value.session)
+    )
       throw new AppError("oauth_expired", 401);
     return value.verifier;
   }
@@ -1353,20 +1490,22 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
                 this.env.PUBLIC_ORIGIN,
                 await unseal<string>(
                   b.managementToken!,
-                  this.env.ENCRYPTION_KEY,
+                  this.env,
+                  `management:${b.id}`,
                 ),
                 job.mailKind!,
               ),
-          this.env.ENCRYPTION_KEY,
+          this.env,
+          `mail:${job.id}`,
         );
     }
     // Freeze the entire message before its first write: Resend retries require identical content.
     if (!job.firstAttemptAt) {
       const email = prepareResendEmail(
-        await unseal<Email>(job.payload!, this.env.ENCRYPTION_KEY),
+        await unseal<Email>(job.payload!, this.env, `mail:${job.id}`),
         { replyTo: this.env.EMAIL_REPLY_TO || this.env.ADMIN_EMAIL },
       );
-      job.payload = await seal(email, this.env.ENCRYPTION_KEY);
+      job.payload = await seal(email, this.env, `mail:${job.id}`);
     }
     job.firstAttemptAt ??= Date.now();
     job.sender ??= this.env.EMAIL_FROM;
@@ -1375,10 +1514,21 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       JSON.stringify(job),
       job.id,
     );
-    const email = await unseal<Email>(job.payload!, this.env.ENCRYPTION_KEY);
+    const email = await unseal<Email>(job.payload!, this.env, `mail:${job.id}`);
     // Encryption/decryption yields: a cancellation can supersede this job while
     // its payload is prepared. Recheck immediately before the external write.
     if (job.expires && Date.now() >= job.expires) return;
+    if (
+      job.id.startsWith("login:") &&
+      !this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM tokens WHERE hash=? AND purpose='login' AND expires>?",
+          job.id.slice(6),
+          Date.now(),
+        )
+        .toArray().length
+    )
+      return;
     if (job.bookingId) {
       const current = this.booking(job.bookingId);
       if (
@@ -1410,7 +1560,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
   async alarm() {
     const now = Date.now();
     this.ctx.storage.sql.exec("DELETE FROM tokens WHERE expires<?", now);
-    this.ctx.storage.sql.exec("DELETE FROM limits WHERE reset<?", now);
+    this.ctx.storage.sql.exec("DELETE FROM limits WHERE reset<=?", now);
     const jobs = this.ctx.storage.sql
       .exec<{ data: string }>(
         "SELECT data FROM jobs WHERE due<=? AND lease<=? AND coalesce(json_extract(data,'$.terminal'),0)=0 ORDER BY due LIMIT 5",

@@ -29,10 +29,18 @@ export class RecoveryDrill extends Scheduler {
   }
 
   async seed() {
+    await this.seedFixture();
+    return {
+      bookmark: await this.ctx.storage.getCurrentBookmark(),
+      snapshot: await this.snapshot(),
+    };
+  }
+  async seedFixture() {
     const token = "synthetic-management-token";
     const now = Date.now();
+    const id = "11111111-2222-4333-8444-555555555555";
     const b: Booking = {
-      id: "11111111-2222-4333-8444-555555555555",
+      id,
       requestId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
       typeId: "conversation",
       typeName: "Recovery fixture",
@@ -52,13 +60,14 @@ export class RecoveryDrill extends Scheduler {
       created: now,
       updated: now,
       managementHash: await sha256Hex(token),
-      managementToken: await seal(token, this.env.ENCRYPTION_KEY),
+      managementToken: await seal(token, this.env, `management:${id}`),
     };
     await this.putConnection("google", {
       refreshToken: "synthetic-refresh",
       email: "owner@example.invalid",
       accountId: "synthetic-owner",
     });
+    const jobId = "fixture-job";
     const payload = await seal(
       {
         to: b.email,
@@ -66,7 +75,11 @@ export class RecoveryDrill extends Scheduler {
         text: "Never deliver",
         html: "Never deliver",
       },
-      this.env.ENCRYPTION_KEY,
+      {
+        ENCRYPTION_KEY: this.env.ENCRYPTION_KEY,
+        ENCRYPTION_WRITE_VERSION: "v1",
+      },
+      `mail:${jobId}`,
     );
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec(
@@ -79,7 +92,7 @@ export class RecoveryDrill extends Scheduler {
         JSON.stringify(b),
       );
       const job = {
-        id: "fixture-job",
+        id: jobId,
         kind: "email",
         bookingId: b.id,
         revision: 1,
@@ -121,10 +134,6 @@ export class RecoveryDrill extends Scheduler {
     });
     await this.ctx.storage.put("fixture-kv", "before");
     await this.ctx.storage.setAlarm(now + 86_400_000);
-    return {
-      bookmark: await this.ctx.storage.getCurrentBookmark(),
-      snapshot: await this.snapshot(),
-    };
   }
 
   async snapshot() {
@@ -138,8 +147,7 @@ export class RecoveryDrill extends Scheduler {
     );
     const b = rows.bookings[0] && JSON.parse(String(rows.bookings[0].data));
     const connection = rows.config.find((r) => r.key === "connection:google");
-    const payload =
-      rows.jobs[0] && JSON.parse(String(rows.jobs[0].data)).payload;
+    const job = rows.jobs[0] && JSON.parse(String(rows.jobs[0].data));
     const serial = JSON.stringify(rows, (_key, value) =>
       value instanceof ArrayBuffer ? Array.from(new Uint8Array(value)) : value,
     );
@@ -153,17 +161,23 @@ export class RecoveryDrill extends Scheduler {
         (
           await unseal<{ refreshToken: string }>(
             JSON.parse(String(connection.value)),
-            this.env.ENCRYPTION_KEY,
+            this.env,
+            "connection:google",
           )
         ).refreshToken === "synthetic-refresh",
       managementRecovered:
         !!b &&
-        (await unseal(b.managementToken, this.env.ENCRYPTION_KEY)) ===
+        (await unseal(b.managementToken, this.env, `management:${b.id}`)) ===
           "synthetic-management-token",
       heldEmailRecovered:
-        !!payload &&
-        (await unseal<{ text: string }>(payload, this.env.ENCRYPTION_KEY))
-          .text === "Never deliver",
+        !!job?.payload &&
+        (
+          await unseal<{ text: string }>(
+            job.payload,
+            this.env,
+            `mail:${job.id}`,
+          )
+        ).text === "Never deliver",
     };
   }
 

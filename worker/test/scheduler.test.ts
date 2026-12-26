@@ -28,7 +28,9 @@ afterEach(async () => {
   // Keep this test's provider mocks installed until all of its work is disarmed.
   for (const stub of fixtureStubs)
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec("DELETE FROM jobs");
+      // HTTP tests share the test owner's Durable Object across cases.
+      for (const table of ["jobs", "tokens", "bookings", "limits"])
+        state.storage.sql.exec(`DELETE FROM ${table}`);
       await state.storage.deleteAlarm();
     });
   fixtureStubs.clear();
@@ -114,6 +116,143 @@ async function enableIcloud(stub: Stub) {
     );
   });
 }
+
+describe("private setup diagnostics", () => {
+  it("shows missing connections without publishing the checklist", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    expect(await stub.connections(true)).toMatchObject({
+      ready: false,
+      issues: expect.arrayContaining([
+        "google_not_connected",
+        "icloud_not_connected",
+      ]),
+      lastVerified: null,
+      checkStale: false,
+      heldMail: 0,
+    });
+    const config = await stub.publicConfig();
+    expect(config.ready).toBe(false);
+    expect(JSON.stringify(config)).not.toMatch(
+      /issues|heldMail|lastVerified|checkStale/,
+    );
+  });
+  it("keeps a successful read through a pause, invalidates changed calendars and preserves offline edits", async () => {
+    mockReads();
+    let status = 200;
+    fetchMock
+      .get("https://www.googleapis.com")
+      .intercept({ path: (p) => p.includes("/calendarList?"), method: "GET" })
+      .reply(() => ({ statusCode: status, data: { items: [] } }))
+      .persist();
+    const stub = await setup();
+    expect((await stub.connections()).lastVerified).toBeNull();
+    const first = await stub.connections(true);
+    expect(first).toMatchObject({
+      lastVerified: expect.any(Number),
+      ready: true,
+      checkStale: false,
+    });
+    let { settings, revision } = await stub.getSettings();
+    settings.enabled = false;
+    await stub.updateSettings(settings, revision++);
+    expect(await stub.connections()).toMatchObject({
+      lastVerified: first.lastVerified,
+      ready: true,
+    });
+    expect((await stub.publicConfig()).ready).toBe(false);
+    status = 503;
+    settings.googleCalendars.push("travel");
+    await stub.updateSettings(settings, revision++);
+    expect(await stub.connections(true)).toMatchObject({
+      lastVerified: null,
+      checkStale: true,
+      ready: false,
+      issues: ["google_unavailable"],
+    });
+    expect((await stub.getSettings()).settings.googleCalendars).toEqual([
+      "primary",
+      "travel",
+    ]);
+    status = 200;
+    expect(await stub.connections(true)).toMatchObject({
+      ready: true,
+      checkStale: false,
+      lastVerified: expect.any(Number),
+    });
+    await stub.disconnect("google");
+    expect(await stub.connections()).toMatchObject({
+      ready: false,
+      checkStale: true,
+      lastVerified: null,
+    });
+  });
+  it("cannot stamp changed settings with an earlier provider response", async () => {
+    const stub = await setup();
+    await runInDurableObject(stub, async (instance, state) => {
+      vi.stubGlobal("fetch", async (url: string) => {
+        if (String(url).includes("oauth2.googleapis.com"))
+          return Response.json({ access_token: "fixture", expires_in: 3600 });
+        if (String(url).includes("/calendarList?"))
+          return Response.json({ items: [] });
+        const { settings, revision } = instance.getSettings();
+        settings.enabled = false;
+        settings.googleCalendars.push("other");
+        await instance.updateSettings(settings, revision);
+        return Response.json({ items: [] });
+      });
+      await expect(instance.connections(true)).rejects.toThrow(
+        "settings_changed",
+      );
+      expect(
+        state.storage.sql
+          .exec("SELECT key FROM config WHERE key='lastConflictRead'")
+          .toArray(),
+      ).toEqual([]);
+    });
+  });
+  it("bounds the private held count and treats historical checks as stale", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    await runInDurableObject(stub, (_, state) => {
+      const { sql } = state.storage;
+      sql.exec(
+        "INSERT INTO config VALUES('lastVerified',?)",
+        JSON.stringify(Date.now()),
+      );
+      for (let i = 0; i < 101; i++)
+        sql.exec(
+          "INSERT INTO jobs VALUES(?,0,0,?)",
+          "held-" + i,
+          JSON.stringify({ kind: "email", terminal: true }),
+        );
+    });
+    expect(await stub.connections()).toMatchObject({
+      heldMail: 100,
+      lastVerified: null,
+      checkStale: true,
+    });
+  });
+  it("does not certify settings when only calendar discovery succeeds", async () => {
+    const stub = await setup();
+    fetchMock
+      .get("https://oauth2.googleapis.com")
+      .intercept({ path: "/token", method: "POST" })
+      .reply(200, { access_token: "access", expires_in: 3600 });
+    fetchMock
+      .get("https://www.googleapis.com")
+      .intercept({ path: (p) => p.includes("/calendarList?"), method: "GET" })
+      .reply(200, { items: [] });
+    fetchMock
+      .get("https://www.googleapis.com")
+      .intercept({ path: (p) => p.includes("/events?"), method: "GET" })
+      .reply(503, {});
+    expect(await stub.connections(true)).toMatchObject({
+      ready: false,
+      lastVerified: null,
+      issues: ["google_unavailable"],
+    });
+    fetchMock.assertConsumed();
+  });
+});
 
 describe("iCloud recovery across scheduling operations", () => {
   it.each(["availability", "booking", "reschedule"])(
@@ -587,6 +726,84 @@ describe("Durable booking coordinator", () => {
       clock.mockRestore();
     }
   });
+  it.each(
+    (
+      [
+        ["America/Denver", "2026-11-01T06:00:00Z", 25],
+        ["America/Denver", "2026-11-08T07:00:00Z", 24],
+        ["America/Denver", "2026-03-08T07:00:00Z", 23],
+        ["Australia/Lord_Howe", "2026-04-04T13:00:00Z", 24.5],
+      ] as const
+    ).flatMap(([zone, midnight, hours]) =>
+      ["first", "last"].map((edge) => ({
+        zone,
+        from: Date.parse(midnight),
+        hours,
+        edge,
+      })),
+    ),
+  )(
+    "enforces the daily cap at the $edge slot of a $hours-hour day in $zone",
+    async ({ zone, from, hours, edge }) => {
+      const to = from + hours * 3_600_000;
+      const quarter = 15 * 60_000;
+      const occupied = edge === "first" ? to - quarter : from;
+      const target = edge === "first" ? from : to - quarter;
+      const iso = new Date(target).toISOString();
+      vi.spyOn(Date, "now").mockReturnValue(from - 7 * 86_400_000);
+      mockReads();
+      const stub = await setup();
+      const config = await stub.getSettings();
+      const s = config.settings;
+      s.timezone = zone;
+      s.dailyLimit = 1;
+      s.types[0].duration = 15;
+      await stub.updateSettings(s, config.revision);
+
+      const type = s.types[0].id;
+      const open = await stub.availability(type, "", target, target + quarter);
+      expect(open.slots).toContain(iso);
+      const original = await stub.createBooking(input(from - 2 * 86_400_000));
+      await stub.createBooking(input(occupied));
+      await runInDurableObject(stub, async (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE bookings SET status='confirmed',data=json_set(data,'$.status','confirmed')",
+        );
+        state.storage.sql.exec("DELETE FROM jobs");
+        await state.storage.deleteAlarm();
+      });
+      const { booking, token } = original;
+      const day = await stub.availability(type, "", from, to);
+      const narrow = await stub.availability(
+        type,
+        "",
+        target,
+        target + quarter,
+      );
+      const move = await stub.availability(
+        type,
+        "",
+        target,
+        target + quarter,
+        booking.id,
+        token,
+      );
+      expect(day.slots).toEqual([]);
+      expect.soft(narrow.slots).toEqual([]);
+      expect.soft(move.slots).toEqual([]);
+      await expectRpc(
+        stub.reschedule(booking.id, token, iso, crypto.randomUUID()),
+      ).rejects.toMatchObject({ code: "slot_unavailable" });
+      await expectRpc(stub.createBooking(input(target))).rejects.toMatchObject({
+        code: "slot_unavailable",
+      });
+      expect((await stub.listBookings()).bookings).toHaveLength(2);
+      expect((await stub.getBooking(booking.id, token)).booking.status).toBe(
+        "confirmed",
+      );
+    },
+  );
+
   it.each(["all", "in-person"] as const)(
     "saves a whole-day %s blackout without provider calls, but still rejects bookings during an outage",
     async (scope) => {
@@ -855,6 +1072,41 @@ describe("Durable booking coordinator", () => {
     },
   );
 
+  it("serializes non-overlapping requests for the last daily opening on a long day", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-25T12:00:00Z"));
+    mockReads();
+    const stub = await setup();
+    const { settings, revision } = await stub.getSettings();
+    settings.timezone = "America/Denver";
+    settings.types[0].duration = 15;
+    settings.dailyLimit = 1;
+    const capped = await stub.updateSettings(settings, revision);
+    const starts = ["2026-11-01T06:00:00Z", "2026-11-02T06:45:00Z"].map(
+      Date.parse,
+    );
+    const results = await Promise.allSettled(
+      starts.map((start) => stub.createBooking(input(start))),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const other = starts[results.findIndex((r) => r.status === "rejected")];
+    expect(
+      (await stub.availability("conversation", "", other, other + 900000))
+        .slots,
+    ).toEqual([]);
+    expect(
+      await runInDurableObject(
+        stub,
+        (_, state) =>
+          state.storage.sql.exec("SELECT count(*) AS n FROM jobs").one().n,
+      ),
+    ).toBe(1);
+    settings.dailyLimit = 0;
+    await stub.updateSettings(settings, capped.revision);
+    expect(
+      (await stub.availability("conversation", "", other, other + 900000))
+        .slots,
+    ).toEqual([new Date(other).toISOString()]);
+  });
   it("atomically reserves once for simultaneous overlapping requests", async () => {
     mockReads();
     const stub = await setup();
@@ -1049,6 +1301,91 @@ describe("Durable booking coordinator", () => {
   });
 });
 describe("HTTP authentication and error boundary", () => {
+  it("offers the same snapshot to the owner and guest while paused, with fresh checks for moves", async () => {
+    mockReads();
+    const stub = await setup("alonso");
+    const session = "fixture-owner-slots";
+    const { booking, token } = await stub.createBooking(input());
+    await runInDurableObject(stub, async (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO tokens VALUES(?,?,?,?)",
+        await sha256Hex(session),
+        "session",
+        Date.now() + 60000,
+        "",
+      );
+      state.storage.sql.exec(
+        "UPDATE bookings SET status='confirmed',data=json_set(data,'$.status','confirmed')",
+      );
+      state.storage.sql.exec("DELETE FROM jobs");
+    });
+    const config = await stub.getSettings();
+    config.settings.enabled = false;
+    config.settings.types[0].duration = 240;
+    config.settings.cancelHours = 240;
+    await stub.updateSettings(config.settings, config.revision);
+    const from = new Date(booking.start).setUTCHours(23, 30, 0, 0),
+      to = from + 900000;
+    const query = new URLSearchParams({
+      from: new Date(from).toISOString(),
+      to: new Date(to).toISOString(),
+    });
+    const url =
+      origin + "/api/admin/bookings/" + booking.id + "/availability?" + query;
+    const read = (suffix = "") =>
+      SELF.fetch(url + suffix, {
+        headers: { Cookie: "scheduler_session=" + session },
+      });
+    expect((await read("&type=zoom")).status).toBe(400);
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      slots: [new Date(from).toISOString()],
+    });
+    expect(
+      (await stub.availability(booking.typeId, "", from, to, booking.id, token))
+        .slots,
+    ).toEqual([new Date(from).toISOString()]);
+    await expectRpc(
+      stub.reschedule(
+        booking.id,
+        token,
+        new Date(from).toISOString(),
+        crypto.randomUUID(),
+      ),
+    ).rejects.toThrow("management_closed");
+    const failed = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({}, { status: 503 }));
+    await expectRpc(
+      stub.reschedule(
+        booking.id,
+        "",
+        new Date(from).toISOString(),
+        crypto.randomUUID(),
+        true,
+      ),
+    ).rejects.toThrow();
+    expect((await read()).status).toBe(503);
+    expect((await stub.getBooking(booking.id, token)).booking.status).toBe(
+      "confirmed",
+    );
+    failed.mockRestore();
+    const key = crypto.randomUUID();
+    const move = () =>
+      stub.reschedule(
+        booking.id,
+        "",
+        new Date(from).toISOString(),
+        key,
+        true,
+        "note",
+      );
+    expect((await move()).booking.status).toBe("rescheduling");
+    expect((await move()).booking.status).toBe("rescheduling");
+    expect((await read()).status).toBe(409);
+  });
+
   it("accepts bounded owner messages only through authenticated admin actions", async () => {
     mockReads();
     const stub = await setup("alonso");
@@ -1148,6 +1485,157 @@ describe("HTTP authentication and error boundary", () => {
     ])
       expect(config.settings).not.toHaveProperty(key);
   });
+  it("limits deliveries to the owner across IPs without invalidating earlier links", async () => {
+    const stub = env.SCHEDULER.getByName("alonso");
+    fixtureStubs.add(stub);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+    const mailCount = () =>
+      runInDurableObject(
+        stub,
+        (_, state) =>
+          state.storage.sql
+            .exec("SELECT count(*) AS n FROM jobs WHERE id LIKE 'login:%'")
+            .one().n,
+      );
+    const { default: worker } = await import("../src/index");
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        success: true,
+        hostname: "scheduler.example",
+        action: "admin_login",
+      }),
+    );
+    const request = async (i: number, email = "OWNER@example.com") => {
+      const res = await worker.fetch(
+        new Request(origin + "/api/admin/login", {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            "CF-Connecting-IP": "192.0.2." + i,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, turnstile: "fixture" }),
+        }),
+        env,
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    };
+    await request(1, "another@example.com");
+    expect(await mailCount()).toBe(0);
+    await Promise.all(Array.from({ length: 7 }, (_, i) => request(i + 2)));
+    expect(await mailCount()).toBe(3);
+    await runInDurableObject(stub, (_, state) => {
+      expect(
+        state.storage.sql
+          .exec("SELECT count(*) AS n FROM tokens WHERE purpose='login'")
+          .one().n,
+      ).toBe(3);
+      expect(
+        JSON.stringify(
+          state.storage.sql.exec("SELECT * FROM limits").toArray(),
+        ),
+      ).not.toContain("@");
+    });
+    clock.mockReturnValue(Date.now() + 15 * 60000);
+    await request(10);
+    expect(await mailCount()).toBe(4);
+  });
+
+  it("retries a sign-in delivery with its original link and keeps it usable once at the limit", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    fixtureStubs.add(stub);
+    const sent: string[] = [];
+    fetchMock
+      .get("https://api.resend.com")
+      .intercept({ path: "/emails", method: "POST" })
+      .reply(({ body }) => {
+        sent.push(body);
+        return {
+          statusCode: sent.length === 1 ? 503 : 200,
+          data: { id: "fixture" },
+        };
+      })
+      .persist();
+    await stub.createLogin(env.ADMIN_EMAIL);
+    await runDurableObjectAlarm(stub);
+    await runInDurableObject(stub, async (_, state) => {
+      state.storage.sql.exec("UPDATE jobs SET due=0,lease=0");
+      await state.storage.setAlarm(Date.now() + 500);
+    });
+    await runDurableObjectAlarm(stub);
+    expect(sent.length).toBe(2);
+    expect(sent[0] === sent[1]).toBe(true);
+    for (let i = 0; i < 3; i++) await stub.createLogin(env.ADMIN_EMAIL);
+    await runInDurableObject(stub, (_, state) => {
+      expect(
+        state.storage.sql.exec("SELECT count(*) AS n FROM jobs").one().n,
+      ).toBe(2);
+    });
+    const link = JSON.parse(sent[0]).text.split("#login=")[1].split("\n")[0];
+    expect(await stub.session(await stub.consumeLogin(link))).toBe(true);
+    await expectRpc(stub.consumeLogin(link)).rejects.toThrow("login_expired");
+  });
+
+  it("signs out all devices and discards pending login and OAuth without touching bookings", async () => {
+    mockReads();
+    const stub = await setup("alonso");
+    const saved = await stub.createBooking(input());
+    await stub.createLogin("owner@example.com");
+    const devices = ["one", "two"];
+    await runInDurableObject(stub, async (_, state) => {
+      for (const device of devices)
+        state.storage.sql.exec(
+          "INSERT INTO tokens VALUES(?,?,?,?)",
+          await sha256Hex(device),
+          "session",
+          Date.now() + 60000,
+          "",
+        );
+    });
+    const callback = await stub.oauthState("google", "two", "verifier");
+    const response = await SELF.fetch(origin + "/api/admin/logout-all", {
+      method: "POST",
+      headers: { Origin: origin, Cookie: "scheduler_session=one" },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    for (const device of devices)
+      expect(await stub.session(device)).toBe(false);
+    await expectRpc(
+      stub.consumeOauth(callback, "google", "two"),
+    ).rejects.toThrow();
+    await expectRpc(stub.oauthState("google", "two", "stale")).rejects.toThrow(
+      "sign_in_required",
+    );
+    await expectRpc(
+      stub.putConnection(
+        "google",
+        {
+          refreshToken: "fixture",
+          email: "owner@example.com",
+          accountId: "google-owner",
+        },
+        { session: "two" },
+      ),
+    ).rejects.toThrow("sign_in_required");
+    await runInDurableObject(stub, (_, state) => {
+      expect(
+        state.storage.sql.exec("SELECT count(*) AS n FROM tokens").one().n,
+      ).toBe(0);
+      expect(state.storage.sql.exec("SELECT id FROM jobs").toArray()).toEqual([
+        { id: "booking:" + saved.booking.id + ":1" },
+      ]);
+      expect(
+        state.storage.sql
+          .exec(
+            "SELECT count(*) AS n FROM config WHERE key='connection:google'",
+          )
+          .one().n,
+      ).toBe(1);
+    });
+  });
+
   it("consumes login tokens once and stores only session hashes", async () => {
     const stub = env.SCHEDULER.getByName("alonso"),
       token = "single-use-login-token";

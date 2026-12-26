@@ -1,3 +1,4 @@
+import { meetingDate, repeatedOffset } from "../worker/src/time-label";
 import { headerLogoMarkup, safeHttps } from "../worker/src/branding";
 export { safeHttps };
 import { escapeHtml, localizedText } from "../worker/src/text";
@@ -62,13 +63,21 @@ export const modeLabel = (mode: string) =>
 export const dateLabel = (
   value: number | string,
   timezone: string,
-  opts: Intl.DateTimeFormatOptions = { dateStyle: "full", timeStyle: "short" },
+  opts?: Intl.DateTimeFormatOptions,
 ) =>
-  new Intl.DateTimeFormat(locale, { timeZone: timezone, ...opts }).format(
-    new Date(value),
-  );
-export const timeLabel = (value: number | string, timezone: string) =>
-  dateLabel(value, timezone, { hour: "numeric", minute: "2-digit" });
+  opts
+    ? new Intl.DateTimeFormat(locale, { timeZone: timezone, ...opts }).format(
+        new Date(value),
+      )
+    : meetingDate(value, timezone, locale);
+export function slotLabels(value: string, zone: string) {
+  const offset = repeatedOffset(value, zone);
+  return {
+    time:
+      dateLabel(value, zone, { hour: "numeric", minute: "2-digit" }) + offset,
+    full: meetingDate(value, zone, locale, offset),
+  };
+}
 export const zoneLabel = (zone: string) => zone.replaceAll("_", " ");
 export function currentZone() {
   try {
@@ -346,6 +355,15 @@ export async function mountTurnstile(
     el.innerHTML = `<p class="notice error" role="alert">${t("The spam check could not load. Check your connection and reload this page.", "No se pudo cargar la verificación. Comprueba tu conexión y recarga la página.")}</p>`;
     return { reset() {}, remove() {} };
   }
+}
+// A lost response must not turn a retry into another calendar operation.
+export function moveRequest() {
+  let prior: { start: string; message: string; requestId: string } | undefined;
+  return (start: string, message = "") => {
+    if (!prior || prior.start !== start || prior.message !== message)
+      prior = { start, message, requestId: crypto.randomUUID() };
+    return prior.requestId;
+  };
 }
 export function confirmAction(
   title: string,

@@ -4,7 +4,7 @@ import {
   esc,
   $,
   dateLabel,
-  timeLabel,
+  slotLabels,
   timezoneOptions,
   zoneLabel,
   errorText,
@@ -12,16 +12,27 @@ import {
 } from "./common";
 import { availableDatesPage } from "./booking-week";
 
-export interface SlotPickerOptions {
-  type: string;
-  location?: string;
+export type SlotPickerOptions = {
   horizon: number;
   noticeHours: number;
   timezone?: string;
-  booking?: string;
-  token?: string;
   onSelect: (iso: string, timezone: string) => void;
-}
+} & (
+  | {
+      type: string;
+      location?: string;
+      booking?: string;
+      token?: string;
+      ownerBooking?: never;
+    }
+  | {
+      ownerBooking: string;
+      type?: never;
+      location?: never;
+      booking?: never;
+      token?: never;
+    }
+);
 export class SlotPicker {
   private offset = 0;
   private pageStarts: (string | undefined)[] = [undefined];
@@ -113,9 +124,11 @@ export class SlotPicker {
     $("[data-week]", this.root).textContent = "";
     $("[data-slots]", this.root).replaceChildren();
     status.innerHTML = `<p class="help-text">${t("Checking available times…", "Consultando los horarios disponibles…")}</p>`;
-    const query = new URLSearchParams({
-      type: this.options.type,
-    });
+    const query = new URLSearchParams();
+    const path = this.options.ownerBooking
+      ? `/admin/bookings/${encodeURIComponent(this.options.ownerBooking)}/availability`
+      : "/availability";
+    if (this.options.type) query.set("type", this.options.type);
     if (this.options.location) query.set("location", this.options.location);
     if (this.options.booking) query.set("booking", this.options.booking);
     const headers = this.options.token
@@ -135,7 +148,7 @@ export class SlotPicker {
             throw new DOMException("Aborted", "AbortError");
           query.set("from", new Date(from).toISOString());
           query.set("to", new Date(to).toISOString());
-          const response = (await api.request(`/availability?${query}`, {
+          const response = (await api.request(`${path}?${query}`, {
             headers,
             signal: controller.signal,
           })) as { slots: string[] };
@@ -202,7 +215,12 @@ export class SlotPicker {
     target.innerHTML = Array.from(
       groups,
       ([day, slots]) =>
-        `<section class="slot-day"><h3>${esc(day)}</h3><div class="slot-grid">${slots.map((slot) => `<button class="button" type="button" data-slot="${esc(slot)}" aria-label="${esc(dateLabel(slot, this.timezone))}, ${esc(zoneLabel(this.timezone))}">${esc(timeLabel(slot, this.timezone))}</button>`).join("")}</div></section>`,
+        `<section class="slot-day"><h3>${esc(day)}</h3><div class="slot-grid">${slots
+          .map((slot) => {
+            const labels = slotLabels(slot, this.timezone);
+            return `<button class="button" type="button" data-slot="${esc(slot)}" aria-label="${esc(labels.full)}, ${esc(zoneLabel(this.timezone))}">${esc(labels.time)}</button>`;
+          })
+          .join("")}</div></section>`,
     ).join("");
     target
       .querySelectorAll<HTMLButtonElement>("[data-slot]")

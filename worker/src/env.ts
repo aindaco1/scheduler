@@ -4,6 +4,7 @@ export type RuntimeEnv = Env & {
   OWNER_TIMEZONE?: string;
   EMAIL_REPLY_TO?: string;
   CALENDAR_CACHE_ENABLED?: string;
+  ENCRYPTION_WRITE_VERSION?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   ZOOM_CLIENT_ID?: string;

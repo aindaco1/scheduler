@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 23, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
+Updated December 26, 2026. This is the current release summary. The [pre-1.0 history](history/pre-1.0.md) preserves the dated implementation, CI, deployment and provider checks without presenting older snapshots as current settings.
 
 ## Scope and license
 
@@ -9,6 +9,20 @@ Version 1.0.0 is the first stable release for one owner, under the [MIT license]
 The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). Google owns new events and attendee invitations; selected Google and direct iCloud calendars block time. Availability respects Busy/Free settings, per-location hours, defaults and overrides, blackouts and booking boundaries. English is always available and Spanish can be enabled in Settings.
 
 ## Release verification
+
+### December 26 — six Scheduler improvements
+
+[Implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) covers the daily cap, repeated times, sign-in safeguards, owner moves, setup diagnostics and privacy changes. The [upgrade procedure](OPERATIONS.md#encrypted-record-upgrades) keeps legacy writes as the first release default.
+
+- **Local** · The deterministic portion of `npm run check` passed. All 301 Worker tests passed with versioned writes and again with the legacy default. Both dependency audits passed.
+- **Live Jev** · Cloudflare returned HTTP 401 on the first request in the final run. All 100 questions remain unevaluated. `npm run check` exited 2 and release is blocked.
+- **CI** · No run for these local changes.
+- **Deployment** · No deployment, data migration, image replacement or production variable change.
+- **Providers and recipients** · Calendar and mail operations used synthetic fixtures. No live invitations or recipient checks. Integration acceptance remains open.
+
+### December 26 — local scheduling review
+
+[Isolated experiments](release-evidence/punctual-review-2026-12-26.md) reproduced a daily-limit mismatch on a 25-hour day and ambiguous repeated-hour buttons in both languages. Locally, the original 268 Worker tests passed. Two of eight extra cases failed on that source. A temporary prototype passed all 276 and type checks. No runtime change was applied, no CI or deployment ran for this review, and no live provider or recipient was contacted. The [implementation checks](release-evidence/punctual-implementation-2026-12-26.md) cover the subsequent local changes.
 
 ### December 23 — shared dark mode button
 

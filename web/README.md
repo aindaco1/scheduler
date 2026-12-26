@@ -2,7 +2,10 @@
 
 Jekyll emits one localized shell for each public, management, and admin route.
 `booking.ts`, `manage.ts`, and `admin.ts` own their page state. `slots.ts` is the
-shared availability picker; `common.ts` owns localized formatting, escaped HTML,
+shared availability picker. Guest moves use the private link and owner moves
+use the authenticated range route. Both submit the original ISO instant and
+reuse a request ID for an unchanged retry. `common.ts` shares repeated-hour
+formatting with [mail](../worker/src/time-label.ts) and owns escaped HTML,
 branding, appearances, Turnstile, and the shared API client adapter.
 
 The browser uses the server's availability and booking decisions. It never

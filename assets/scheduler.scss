@@ -810,6 +810,13 @@ select.field-control {
 .save-bar-inline {
   position: static;
 }
+[data-move-options] summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+[data-owner-picker] {
+  margin-top: 1rem;
+}
 .booking-row [data-move-form] {
   margin-top: 1rem;
 }
