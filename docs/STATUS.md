@@ -10,6 +10,11 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 
 ## Release verification
 
+### December 26 — shared select caret
+
+- **Local** · `npm run check:offline` passed with Design Core 0.4.0. The built dropdown kept its inset on focus at 320 and 1280 px and used the system indicator in forced colors.
+- **CI and deployment** · Pending local review. No provider or recipient checks were run for this styling change.
+
 ### December 26 — transactional email and owner diagnostics
 
 - **Local** · Both dependency audits, 332 Worker tests, 124 responsive checks, 31 synthetic emails and the deployment dry run passed on the merged revision.
