@@ -100,6 +100,9 @@ describe("iCloud response completeness", () => {
     "<html><body>temporary provider failure</body></html>",
     '<d:multistatus xmlns:d="DAV:">',
     '<d:multistatus xmlns:d="DAV:"><d:response>',
+    multistatus("<unbound:response/>"),
+    multistatus("<d:response></d:propstat>"),
+    multistatus() + "<unfinished",
     '<d:multistatus xmlns:d="urn:wrong"/>',
     '<!DOCTYPE d:multistatus [<!ENTITY data "fixture">]><d:multistatus xmlns:d="DAV:"/>',
   ])("rejects malformed or unsafe multistatus: %s", async (body) => {
