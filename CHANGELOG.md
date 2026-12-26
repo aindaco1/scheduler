@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update the iCloud XML validator to SAX 2.0.0 with its bundled TypeScript definitions. Add checks for unbound namespaces, mismatched tags and incomplete trailing markup.
+- Update Playwright to 1.66.1, Sass to 2.2.0, TypeScript to 7.1.2 and Wrangler to 4.176.1. Keep the standalone Sass compiler separate from Vite’s optional Sass 1 integration and check the installed dependency tree in CI.
 - Refresh the guides for 1.0.13 and preserve earlier status entries in [release history](docs/history/release-notes-2026.md).
 - Record the [owner’s review](docs/release-evidence/maintenance-2026-12-26.md#owner-decision) of the exact Spanish rescheduling email under the current Jev policy. The message, model and threshold are unchanged.
 

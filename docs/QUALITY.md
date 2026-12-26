@@ -98,6 +98,7 @@ Manual follow-up remains appropriate for VoiceOver/Safari or NVDA/Firefox speech
 ## Commands and evidence
 
 ```sh
+npm ls --all > /dev/null
 npm run check
 npm run audit:dependencies
 npm run benchmark:availability -- --samples 30
@@ -106,6 +107,8 @@ npm run benchmark:availability -- --samples 30
 `check:offline` runs the pinned shared-template contract, TypeScript, Workers-runtime tests, production build, quality gates, independent fork setup, browser flows/axe and a Wrangler dry run. `config/quality-budgets.json` owns the asset limits. Budgets count initial shared imports separately from lazy code, with all code still subject to the aggregate limit. Exact footprints are written to the quality artifact. Calendar responses remain private/no-store; only content-addressed assets and saved public logos receive long-lived cache headers.
 
 Local evidence goes to ignored `work/audit` and `work/frontend`. CI retains fixture screenshots, quality metrics, the translation packet and synthetic Jev evidence for 14 days. It never calls real calendars or sends invitations. The read-only availability benchmark collects sequential duration/status samples without event/guest bodies; its p95 is emitted only for 30 samples. It is not real-user LCP/INP/CLS or sustained-load evidence.
+
+CI runs `npm ls --all` after `npm ci` to catch invalid peer dependencies even when the install and build succeed. Check the [standalone Sass compiler](../web/README.md#browser-implementation) when changing Vite or Sass. For SAX upgrades, exercise both the strict validator and the subsequent CalDAV parser with the [provider fixtures](../worker/test/provider-regressions.test.ts).
 
 `audit:dependencies` checks npm advisories and every registry Ruby package in `Gemfile.lock` through OSV. Failed, incomplete, malformed or paginated Ruby responses fail the gate; all reported Ruby advisories require disposition by updating the dependency. The audit-gate fixtures run inside `check`. Advisory queries run separately and in CI so offline local fixture success is not described as a current advisory result. The live isolated recovery runner is an explicit operational command, never an automatic CI deployment.
 

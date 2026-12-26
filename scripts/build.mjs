@@ -1,5 +1,6 @@
 import { build } from "esbuild";
-import * as sass from "sass";
+// Only this build compiles SCSS. Vite's optional Sass integration requires 1.x.
+import * as sass from "sass-standalone";
 import { mkdir, rm, writeFile, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { readProject } from "./project-config.mjs";
@@ -9,11 +10,19 @@ import { buildSocialAssets } from "./build-social-assets.mjs";
 await rm("assets/build", { recursive: true, force: true });
 await mkdir("assets/build", { recursive: true });
 for (const [pkg, files] of Object.entries({
-  "site-shell": ["share-icons.svg", "share-bar.css", "share-links-browser.js", "share-bar-browser.js"],
+  "site-shell": [
+    "share-icons.svg",
+    "share-bar.css",
+    "share-links-browser.js",
+    "share-bar-browser.js",
+  ],
   "admin-shell": ["appearance-browser.js", "appearance.css"],
 })) {
   for (const file of files) {
-    await copyFile(`shared/dust-wave-platform/packages/${pkg}/src/${file}`, `assets/build/${file}`);
+    await copyFile(
+      `shared/dust-wave-platform/packages/${pkg}/src/${file}`,
+      `assets/build/${file}`,
+    );
   }
 }
 const { site } = await readProject();

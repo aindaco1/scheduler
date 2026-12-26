@@ -24,8 +24,10 @@ The pinned Dust Wave admin-shell supplies API requests, accessible responsive
 tabs, dirty-button state, unsaved-change guards, and Turnstile sizing. The local
 declarations describe the inspected exports; they add no second implementation.
 The stylesheet imports the shared layout/stack mixins and keeps all scheduler
-tokens and composition local. The package's current Sass integration uses its
-documented import contract and emits Sass's upstream deprecation notice.
+tokens and composition local. [The build](../scripts/build.mjs) compiles SCSS
+directly with Sass 2 through the npm alias `sass-standalone`. Vite runs the
+Worker tests and leaves its optional Sass 1 peer uninstalled. The shared mixin
+import still emits Sass’s upstream deprecation notice.
 
 ## Verification
 

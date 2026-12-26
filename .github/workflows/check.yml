@@ -31,13 +31,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.22.1'
+          node-version: "24.22.1"
           cache: npm
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.3"
           bundler-cache: true
       - run: npm ci
+      - name: Check installed packages and peer dependencies
+        run: npm ls --all > /dev/null
       - run: npx playwright install --with-deps chromium
       - run: npm run audit:dependencies
       - name: Explicit offline checks (pull requests and non-main refs)
