@@ -1542,6 +1542,27 @@ describe("HTTP authentication and error boundary", () => {
     expect(await mailCount()).toBe(4);
   });
 
+  it("discards expired sign-in mail before dispatch", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    fixtureStubs.add(stub);
+    await stub.createLogin(env.ADMIN_EMAIL);
+    await runInDurableObject(stub, async (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE jobs SET due=0,data=json_set(data,'$.expires',?)",
+        Date.now(),
+      );
+      await state.storage.setAlarm(Date.now() + 500);
+    });
+    const send = vi.spyOn(globalThis, "fetch");
+    await runDurableObjectAlarm(stub);
+    expect(send).not.toHaveBeenCalled();
+    await runInDurableObject(stub, (_, state) => {
+      expect(state.storage.sql.exec("SELECT id FROM jobs").toArray()).toEqual(
+        [],
+      );
+    });
+  });
+
   it("retries a sign-in delivery with its original link and keeps it usable once at the limit", async () => {
     const stub = env.SCHEDULER.getByName(crypto.randomUUID());
     fixtureStubs.add(stub);

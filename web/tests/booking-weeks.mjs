@@ -391,7 +391,12 @@ export async function checkAvailableDates(
       route.fulfill({ json: { slots: repeated } }),
     );
     for (const spanish of [false, true]) {
+      localSettings.cancelHours = spanish ? 1 : 0;
       await open("2026-10-31T20:00:00Z", spanish);
+      assert.match(
+        await page.locator(".booking-sidebar").innerText(),
+        spanish ? /1 hora antes de la reunión/ : /before the meeting starts/,
+      );
       const slots = page.locator("[data-slot]");
       for (const [index, offset] of ["UTC-06:00", "UTC-07:00"].entries()) {
         assert.ok((await slots.nth(index).textContent()).includes(offset));

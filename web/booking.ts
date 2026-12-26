@@ -1,4 +1,5 @@
 import { meetingUrl } from "../worker/src/meeting-links";
+import { changePolicy } from "../worker/src/text";
 import type { MeetingType } from "../worker/src/model";
 import {
   api,
@@ -6,6 +7,7 @@ import {
   t,
   esc,
   local,
+  locale,
   $,
   initShell,
   setBusy,
@@ -93,8 +95,18 @@ function intro() {
   setBusy(false);
 }
 function sidebar() {
+  const hours = config.settings.noticeHours;
+  const notice =
+    hours === 0
+      ? t("No minimum notice", "Sin antelación mínima")
+      : hours === 1
+        ? t("At least 1 hour ahead", "Al menos 1 hora de antelación")
+        : t(
+            `At least ${hours} hours ahead`,
+            `Al menos ${hours} horas de antelación`,
+          );
   const type = selected!;
-  return `<aside class="booking-sidebar"><button class="button link-button back" data-back type="button">← ${t("All meetings", "Todas las reuniones")}</button><p class="eyebrow">${esc(config.settings.name)}</p><h1>${esc(local(type.name))}</h1><p class="muted">${esc(local(type.description))}</p><div class="detail-list"><div class="detail-item">${icon("clock")}<span>${type.duration} ${t("minutes", "minutos")}</span></div><div class="detail-item">${icon(type.mode === "in-person" ? "pin" : "video")}<span>${modeLabel(type.mode)}</span></div><div class="detail-item">${icon("calendar")}<span>${t("At least", "Al menos")} ${config.settings.noticeHours} ${t("hours ahead", "horas de antelación")}</span></div></div><p class="help-text">${t("You can cancel or reschedule until", "Puedes cancelar o cambiar el horario hasta")} ${config.settings.cancelHours} ${t("hours before your meeting.", "horas antes de la reunión.")}</p></aside>`;
+  return `<aside class="booking-sidebar"><button class="button link-button back" data-back type="button">← ${t("All meetings", "Todas las reuniones")}</button><p class="eyebrow">${esc(config.settings.name)}</p><h1>${esc(local(type.name))}</h1><p class="muted">${esc(local(type.description))}</p><div class="detail-list"><div class="detail-item">${icon("clock")}<span>${type.duration} ${t("minutes", "minutos")}</span></div><div class="detail-item">${icon(type.mode === "in-person" ? "pin" : "video")}<span>${modeLabel(type.mode)}</span></div><div class="detail-item">${icon("calendar")}<span>${esc(notice)}</span></div></div><p class="help-text">${esc(changePolicy(config.settings.cancelHours, locale))}</p></aside>`;
 }
 function bindBack() {
   $("[data-back]", app).addEventListener("click", () => {
@@ -189,7 +201,7 @@ function renderDetails() {
     mode: type.mode,
     location: place ? `${local(place.name)} · ${local(place.address)}` : "",
   };
-  app.innerHTML = `<div class="booking-layout">${sidebar()}<section class="booking-panel"><p class="step-label">${t("Step 2 of 2", "Paso 2 de 2")}</p><h2>${t("Make it a date", "Confirmemos la reunión")}</h2>${summary(view)}<button class="button link-button" type="button" data-change>${t("Choose a different time", "Elegir otro horario")}</button><form class="stack" data-details><label class="field">${t("Your name", "Tu nombre")}<input name="name" autocomplete="name" maxlength="100" required value="${esc(draft.name)}"></label><label class="field">${t("Email address", "Correo electrónico")}<input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required value="${esc(draft.email)}"><small>${t("Your calendar invitation and booking details will arrive here.", "Aquí recibirás la invitación de calendario y los datos de la reserva.")}</small></label><label class="field">${t("Anything to share beforehand?", "¿Algo que quieras compartir antes?")} <span class="meta">${t("Optional", "Opcional")}</span><textarea name="topic" maxlength="2000">${esc(draft.topic)}</textarea></label><div class="turnstile" data-turnstile></div><div data-error></div><button class="button primary full" type="submit" data-submit disabled>${t("Confirm booking", "Confirmar reserva")}</button><p class="help-text">${t("Booking confirms automatically. Please check your email address before continuing.", "La reserva se confirma automáticamente. Comprueba tu dirección de correo antes de continuar.")}</p></form></section></div>`;
+  app.innerHTML = `<div class="booking-layout">${sidebar()}<section class="booking-panel"><p class="step-label">${t("Step 2 of 2", "Paso 2 de 2")}</p><h2>${t("Make it a date", "Confirmemos la reunión")}</h2>${summary(view)}<button class="button link-button" type="button" data-change>${t("Choose a different time", "Elegir otro horario")}</button><form class="stack" data-details><label class="field">${t("Your name", "Tu nombre")}<input name="name" autocomplete="name" maxlength="100" required value="${esc(draft.name)}"></label><label class="field">${t("Email address", "Correo electrónico")}<input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required value="${esc(draft.email)}"><small>${t("Your calendar invitation and booking details will arrive here.", "Aquí recibirás la invitación de calendario y los datos de la reserva.")}</small></label><div class="field"><label for="booking-note">${t("Anything to share beforehand?", "¿Algo que quieras compartir antes?")} <span class="meta">${t("Optional", "Opcional")}</span></label><textarea id="booking-note" name="topic" maxlength="2000" aria-describedby="note-privacy">${esc(draft.topic)}</textarea><small id="note-privacy">${t("Your note goes to the host and appears in the calendar invitation. Leave out sensitive details.", "Tu nota se enviará al anfitrión y aparecerá en la invitación de calendario. Evita incluir datos sensibles.")}</small></div><div class="turnstile" data-turnstile></div><div data-error></div><button class="button primary full" type="submit" data-submit disabled>${t("Confirm booking", "Confirmar reserva")}</button><p class="help-text">${t("Booking confirms automatically. Please check your email address before continuing.", "La reserva se confirma automáticamente. Comprueba tu dirección de correo antes de continuar.")}</p></form></section></div>`;
   bindBack();
   $("[data-change]", app).addEventListener("click", () => {
     readDraft();
@@ -251,7 +263,7 @@ async function submit() {
         locationId,
         start: slot,
         ...draft,
-        locale: document.documentElement.lang === "es" ? "es" : "en",
+        locale,
         timezone,
         turnstile: challengeToken,
       },

@@ -4,6 +4,24 @@ Prospective work, updated December 26, 2026. The [1.0.1 audit](release-evidence/
 
 Current behaviour belongs in the [documentation index](README.md), completed changes in the [changelog](../CHANGELOG.md), and validation in [release status](STATUS.md) and [release evidence](release-evidence/).
 
+## Transactional email and delivery
+
+[Message inventory and Sendmate review](research/sendmate.md) · [Reproductions and verification limits](release-evidence/email-review-2026-12-26.md)
+
+Priorities 1–4 are covered by [the changelog](../CHANGELOG.md#unreleased) and [email operations](OPERATIONS.md#email-delivery-and-held-failures). Keep owner diagnostics independent of post-acceptance delivery events.
+
+- [ ] **5. Explain held mail without exposing it.** Extend the authenticated [connections summary](../worker/src/scheduler.ts#L622-L629) and [settings view](../web/admin.ts#L892-L913) with bounded counts by guest, owner and sign-in, plus the next safe action. Distinguish pending retries, terminal rejection and uncertain dispatch where the stored evidence permits it. Use fixed reason codes and an unknown fallback for older jobs. Preserve the cap, mark expired or obsolete jobs separately and avoid decrypting message bodies. Keep the aggregate for older clients.
+   - Test authorization, the cap, mixed results, expired links, obsolete revisions and an empty queue. Keep addresses, identifiers, URLs, tokens, notes and raw provider responses out of the new mail diagnostics and logs. No automatic replay button. Direct the owner to reconcile provider history first. Keep tracking off and sending credentials narrowly scoped.
+- [ ] **6. Consider signed delivery feedback only if needed.** Start with the Resend dashboard. Proceed only if post-acceptance failures need to surface inside Scheduler and the provider feed can be scoped appropriately. Keep this independent of 1–5. First validate an opaque, per-delivery correlation value on synthetic responses and signed events, including events arriving before the send response. Never match a shared-domain event by address alone.
+   - If justified, default off. Use a dedicated route and secret, [bounded raw body](../shared/dust-wave-platform/packages/worker-core/src/request-validation.js), [signature and timestamp verification](../shared/dust-wave-platform/packages/worker-core/src/resend.js) before parsing and [shared status helpers](../shared/dust-wave-platform/packages/worker-core/src/outbox.js#L168-L195). Confine any same-origin exception to this signed POST. Keep only expiring correlation, deduplication and status data in the existing owner database. Ignore unrelated mail. Keep provider suppression authoritative.
+   - Exercise missing, stale and invalid signatures, oversized bodies, foreign sends, duplicates, reordered events, retries, soft and hard bounces, complaints and suppression. A later delivery event must never clear a complaint. Keep API acceptance, recipient-server delivery and mailbox placement distinct. Never resend, unsuppress, mutate a booking or infer an RSVP from these events. See [Resend verification](https://resend.com/docs/webhooks/verify-webhooks-requests) and [replay behavior](https://resend.com/docs/webhooks/retries-and-replays).
+
+### Email release checks
+
+Apply the [common rollout](#acceptance-and-rollout) to each change. Keep the existing [Jev controls, full-candidate review rules and budget](QUALITY.md#required-jev-development-check). Run `npm run test:jev -- --dry-run` for changed copy, then full trusted CI including live Jev before release. Cover sign-in and owner mail deterministically. A changed candidate requires its own result. Keep the existing evaluator and controls. If a capture source must change, review the diff and update its source digest through the documented process.
+
+Before claiming recipient acceptance, use a consenting test mailbox to check both parts, sender identity, SPF/DKIM/DMARC alignment, TLS, automatic headers, replies, direct links, placement and any forwarding. Verify the owner notification and single-use sign-in separately. Inspect actual Gmail, Apple Mail and Outlook rendering where available, recording gaps. Keep Google invitation checks separate from branded mail. No unsolicited test invitations or DNS changes. Roll back to the previous compatible Worker, preserve queued payloads and keys, and never replay an uncertain send.
+
 ## Priorities from the Punctual review
 
 The [source comparison](research/punctual.md), [initial reproductions](release-evidence/punctual-review-2026-12-26.md) and [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) cover the six priorities. All six changes shipped in [1.0.12 and 1.0.13](STATUS.md#release-verification). The [operations guide](OPERATIONS.md#encrypted-record-upgrades) covers safe upgrades.

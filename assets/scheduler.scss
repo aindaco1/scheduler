@@ -461,6 +461,10 @@ select.field-control {
 .field small {
   font-weight: 400;
 }
+// Keep the entire booking action and its focus ring above the viewport edge.
+[data-details] [data-submit] {
+  scroll-margin-block: 1rem;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -145,7 +145,7 @@ Google event, then restore the original Zoom URL on that event. Do not create a
 replacement Zoom meeting. Separate the observed missing field from any hypothesis
 about the calendar client that removed it.
 
-Email messages and sender are frozen on first dispatch, with a stable Resend idempotency key. Automatic sends stop after 23 hours from that first attempt if the outcome remains uncertain, because the provider's deduplication window is finite. A reminder's first attempt is its scheduled time, not its original enqueue time. Stale reminders after cancellation/rescheduling are discarded. An email API acceptance alone does not prove inbox delivery.
+Email messages and sender are frozen on first dispatch, with a stable Resend idempotency key. The shared retry window closes exactly 23 hours after the first attempt. The Worker checks again immediately before sending and holds uncertain jobs with a missing or future attempt time. A reminder's first attempt is its scheduled time, not its original enqueue time. Stale reminders after cancellation/rescheduling are discarded. An email API acceptance alone does not prove inbox delivery.
 
 External calendars cannot participate in the local database transaction: a last-second edit made directly in Google/iCloud can race a scheduler write. Final provider conflict reads narrow that gap, but they cannot eliminate it. Proton's subscription-through-Google refresh delay is accepted for phase 1. Keep direct Proton integration in phase 2.
 
@@ -204,6 +204,10 @@ References: [Worker custom domains](https://developers.cloudflare.com/workers/co
 The dashboard preserves unrelated edits if another tab connects a calendar or changes different settings while a save is pending. It re-reads current settings, merges only whole fields changed by one side, and retries once with the current revision. Competing edits to the same field (including an hours or calendar-selection list) remain a conflict; the server revision check is never bypassed.
 
 ## Email delivery and held failures
+
+The six transactional messages share an HTML layout and a plain-text version. **Settings → Your booking page → Brand name** supplies the text beside Scheduler. Clear the name to show Scheduler alone. The uploaded site logo and custom button color stay on the website. Mail uses system fonts, a high-contrast action, a light fallback and an optional dark theme without remote images. Sign-in includes both languages and states the 15-minute, one-use limit. Booking messages use the recorded language, including earlier Spanish bookings after Spanish is switched off.
+
+Active meeting mail links directly to recognized HTTPS Google Meet and Zoom joining URLs, preserving the query string. For other destinations, open the private meeting details or owner dashboard. In-person directions remain plain text. Cancellation identifies the old appointment without inserting its address, joining link, entry instructions or management action. This cannot retract an earlier invitation. Guest notes appear in the owner notice and calendar description. Keep sensitive details out of notes.
 
 The pinned Worker Core package supplies content-preserving delivery defaults. `EMAIL_REPLY_TO` is optional and falls back to the configured owner `ADMIN_EMAIL` for sign-in and guest booking mail. Admin booking notifications explicitly address replies to the guest. All include `Auto-Submitted: auto-generated`. Replies do not automatically cancel or reschedule a booking; the existing management link owns those actions.
 

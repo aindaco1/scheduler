@@ -38,12 +38,13 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 
 ## Releases and future work
 
-- The [roadmap](ROADMAP.md) covers [follow-up checks from the Punctual review](ROADMAP.md#priorities-from-the-punctual-review) and Phase 2 features, including Google Calendar reconciliation.
+- The [roadmap](ROADMAP.md) covers [email improvements](ROADMAP.md#transactional-email-and-delivery), [follow-up checks from the Punctual review](ROADMAP.md#priorities-from-the-punctual-review) and Phase 2 features, including Google Calendar reconciliation.
 - [Changelog](../CHANGELOG.md): completed releases and changes under Unreleased.
 - [Release status](STATUS.md): current deployment and the limits of its verification.
 - [Earlier release checks and investigations](history/release-notes-2026.md) preserve historical deployments, local results and verification limits.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
+- [December 26 email review](release-evidence/email-review-2026-12-26.md) records local rendering, retry behavior and the read-only sending-domain check.
 - [December 26 dropdown focus verification](release-evidence/focus-2026-12-26.md) covers pointer and keyboard behavior, the English pending message and deployment.
 - [December 26 dashboard verification](release-evidence/dashboard-2026-12-26.md) covers the history window, compact owner editors, CI and deployed interface.
 - [December 26 Dependabot updates](release-evidence/dependabot-2026-12-26.md) covers the Sass and SAX compatibility checks, CI and deployment.
@@ -66,6 +67,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Phase 1 decisions](decisions/phase-1.md): agreed behaviour and editable defaults.
 - [Original scheduler research](research/scheduler-research-and-scope.md): project comparisons and initial scope.
 - The [Punctual comparison](research/punctual.md) reviews scheduling, privacy and owner workflows alongside [local daily-limit and time-label experiments](release-evidence/punctual-review-2026-12-26.md).
+- The [Scheduler email inventory and Sendmate comparison](research/sendmate.md) covers brand identity, delivery, privacy and reuse of the pinned Platform packages.
 - [Design and code reuse](research/design-reuse-notes.md): Pool/Store styling and shared-package references.
 - [Proton and Protoxide](research/proton-integration-notes.md): feasibility research for a direct integration.
 - [Location hours](research/location-hours.md): dated sources for the owner's initial venues.

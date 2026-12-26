@@ -1,6 +1,6 @@
 import { repeatedOffset } from "../src/time-label";
 import { describe, expect, it } from "vitest";
-import { adminBookingEmail, bookingEmail } from "../src/email";
+import { adminBookingEmail, bookingEmail, loginEmail } from "../src/email";
 import { defaultSettings, type Booking } from "../src/model";
 
 const booking: Booking = {
@@ -26,6 +26,118 @@ const booking: Booking = {
   revision: 2,
 };
 const settings = defaultSettings();
+
+it.each(["", " Scheduler ", "Studio <A> & B"])(
+  "uses the saved brand safely across all mail with branding %j",
+  (name) => {
+    const branded = {
+      ...settings,
+      brand: {
+        ...settings.brand,
+        name,
+        logoUrl: "https://image.example/logo.png",
+      },
+    };
+    const origin = "https://scheduler.example";
+    const mails = [
+      ...(["confirmed", "rescheduled", "cancelled", "reminder"] as const).map(
+        (kind) => bookingEmail(booking, branded, origin, "fixture", kind),
+      ),
+      adminBookingEmail(booking, branded, origin, "owner@example.test"),
+      loginEmail("owner@example.test", origin + "/admin/#login=fixture", name),
+    ];
+    for (const { html, text } of mails) {
+      expect(text.split("\n")[0]).toBe(
+        name.startsWith("Studio") ? "Studio <A> & B · Scheduler" : "Scheduler",
+      );
+      expect(html).toContain(
+        name.startsWith("Studio") ? "Studio &lt;A&gt; &amp; B" : "Scheduler",
+      );
+      expect(html).not.toMatch(
+        /<A>|Scheduler · Scheduler|image\.example|<img|@import|url\(/i,
+      );
+      expect(html).toContain("prefers-color-scheme:dark");
+      expect(html).toContain('name="viewport"');
+      expect(html.split("<main")[0]).not.toMatch(
+        /guest@|fixture|login=|token=|<A>/,
+      );
+    }
+  },
+);
+
+it("includes both sign-in limits and the unexpected request guidance in both parts", () => {
+  const url = "https://scheduler.example/admin/#login=fixture";
+  const mail = loginEmail("owner@example.test", url);
+  for (const part of [mail.html, mail.text]) {
+    for (const phrase of [
+      url,
+      "15 minutes",
+      "used once",
+      "ignore this email",
+      "15 minutos",
+      "una vez",
+      "ignora este correo",
+    ])
+      expect(part).toContain(phrase);
+  }
+});
+
+it.each(["en", "es"] as const)(
+  "keeps a %s cancellation free of old directions and actions",
+  (locale) => {
+    for (const joinUrl of [
+      "",
+      "https://meet.google.com/old-room",
+      "https://us02web.zoom.us/j/123",
+    ]) {
+      const email = bookingEmail(
+        {
+          ...booking,
+          locale,
+          joinUrl,
+          location: "Old address",
+          locationInstructions: "Old instructions",
+          changeMessage: "Host note",
+        },
+        settings,
+        "https://scheduler.example",
+        "guest-token",
+        "cancelled",
+      );
+      for (const part of [email.html, email.text]) {
+        expect(part).not.toMatch(
+          /Old address|Old instructions|guest-token|\/manage\/|old-room|zoom\.us|href=/,
+        );
+        expect(part).toContain("Host note");
+        expect(part).toContain("America/Denver");
+        expect(part).toContain(booking.typeName);
+      }
+    }
+  },
+);
+
+it.each([
+  [0, "before the meeting starts", "antes de que comience"],
+  [1, "1 hour before", "1 hora antes"],
+  [24, "24 hours before", "24 horas antes"],
+  [720, "720 hours before", "720 horas antes"],
+] as const)(
+  "states the %i-hour change policy in both formats",
+  (cancelHours, en, es) => {
+    for (const locale of ["en", "es"] as const)
+      for (const kind of ["confirmed", "rescheduled", "reminder"] as const) {
+        const email = bookingEmail(
+          { ...booking, locale },
+          { ...settings, cancelHours },
+          "https://scheduler.example",
+          "fixture",
+          kind,
+        );
+        for (const part of [email.html, email.text])
+          expect(part).toContain(locale === "es" ? es : en);
+      }
+  },
+);
 
 describe("Repeated time labels", () => {
   it.each([
@@ -112,7 +224,11 @@ describe("Admin booking notification", () => {
     "includes the %s meeting destination and omits an empty guest note",
     (mode) => {
       const joinUrl =
-        mode === "in-person" ? undefined : `https://${mode}.example/fixture`;
+        mode === "in-person"
+          ? undefined
+          : mode === "meet"
+            ? "https://meet.google.com/fixture-room"
+            : "https://zoom.us/j/123";
       const email = adminBookingEmail(
         { ...booking, mode, location: "Fixture studio", joinUrl },
         settings,
@@ -126,6 +242,67 @@ describe("Admin booking notification", () => {
     },
   );
 });
+it.each([
+  ["meet", "https://meet.google.com/abc-defg-hij"],
+  ["zoom", "https://us02web.zoom.us/j/123?pwd=sample%2Bvalue&lang=es"],
+  ["zoom", "https://studio.zoom.us/my/conversation"],
+  ["zoom", "https://zoomgov.com/j/123"],
+] as const)(
+  "links directly to the original %s destination in each locale",
+  (mode, joinUrl) => {
+    for (const locale of ["en", "es"] as const) {
+      const b = { ...booking, mode, locale, joinUrl };
+      const origin = "https://scheduler.example";
+      for (const email of [
+        adminBookingEmail(b, settings, origin, "owner@example.test"),
+        ...(["confirmed", "reminder", "rescheduled"] as const).map((kind) =>
+          bookingEmail(b, settings, origin, "fixture", kind),
+        ),
+      ]) {
+        expect(email.text).toContain(joinUrl);
+        expect(email.html).toContain(
+          `href="${joinUrl.replaceAll("&", "&amp;")}"`,
+        );
+        expect(email.html).toContain(
+          locale === "es" ? "Unirse por " : "Join via ",
+        );
+      }
+    }
+  },
+);
+
+it.each([
+  "",
+  "http://zoom.us/j/123",
+  "https://zoom.us.example/j/123",
+  "https://user@zoom.us/j/123",
+  "https://zoom.us:8080/j/123",
+  "https://zoom.us/signin",
+  "https://meet.google.com/abc-defg-hij",
+])(
+  "keeps private details available without an unsupported Zoom link",
+  (joinUrl) => {
+    const email = bookingEmail(
+      {
+        ...booking,
+        mode: "zoom",
+        joinUrl,
+        changeMessage: "https://notes.example",
+      },
+      settings,
+      "https://scheduler.example",
+      "private-token",
+      "rescheduled",
+    );
+    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html).toContain("/manage/#id=");
+    expect(email.html).toContain("private-token");
+    if (joinUrl)
+      for (const part of [email.html, email.text])
+        expect(part).not.toContain(joinUrl);
+  },
+);
+
 const note =
   'Sorry about the change <script>alert("x")</script>.\nThank you & see you soon!';
 const render = (
