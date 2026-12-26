@@ -1,12 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { evaluateJevCases } from "@dustwave/test-core/jev";
+import { controls, withBookingContext } from "./jev-cases.mjs";
 import {
   budget,
   exitCode,
   jevFailureStatus,
   loadPolicy,
+  protocolDigest,
   summarize,
   reviewMarkdown,
 } from "./jev-evaluation.mjs";
@@ -151,14 +154,27 @@ test("fixed controls are bound to the reviewed protocol; limits reject excessive
 });
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
-const reviewReport = () =>
+test("source edits require a new source pin, independent of review identity", () => {
+  const config = JSON.parse(readFileSync("config/jev-policy.json", "utf8"));
+  assert.equal(config.protocolSha256, protocolDigest());
+  assert.deepEqual(loadPolicy(), {
+    minimumMargin: 0.1,
+    models: ["jev-1.13.0"],
+    evaluatorSha256: hash(
+      readFileSync("shared/dust-wave-platform/packages/test-core/src/jev.js"),
+    ),
+    controlsSha256: hash(JSON.stringify(controls.map(withBookingContext))),
+  });
+});
+const reviewReport = (pass = 0.51, fail = 0.48, uncertain = 0.01) =>
   run((request, result) => {
     if (request.input.state.candidate === "Current UI") {
-      result.result.answers.meaning = response(request, "pass", "jev-1.13.0", {
-        pass: 0.51,
-        fail: 0.48,
-        uncertain: 0.01,
-      }).result.answers.meaning;
+      result.result.answers.meaning = response(
+        request,
+        pass > fail ? "pass" : "fail",
+        "jev-1.13.0",
+        { pass, fail, uncertain },
+      ).result.answers.meaning;
     }
     return result;
   });
@@ -180,22 +196,13 @@ const approvalFor = (report, source = corpus[2], question = "meaning") => ({
 test("exact approvals survive score variation but never a hard failure", async () => {
   const initial = await reviewReport();
   const approvals = [approvalFor(initial)];
-  for (const [pass, fail, expected] of [
-    [0.5, 0.49, 0],
-    [0.51, 0.48, 0],
-    [0.44, 0.55, 1],
-    [0.45, 0.55, 1],
+  for (const [pass, fail, uncertain, expected] of [
+    [0.5, 0.49, 0.01, 0],
+    [0.51, 0.48, 0.01, 0],
+    [0.44, 0.55, 0.01, 1],
+    [0.45, 0.55, 0, 1],
   ]) {
-    const report = await run((request, result) => {
-      if (request.input.state.candidate === "Current UI")
-        result.result.answers.meaning = response(
-          request,
-          pass > fail ? "pass" : "fail",
-          "jev-1.13.0",
-          { pass, fail, uncertain: pass === 0.45 ? 0 : 0.01 },
-        ).result.answers.meaning;
-      return result;
-    });
+    const report = await reviewReport(pass, fail, uncertain);
     assert.equal(exitCode(report, corpus, false, approvals), expected);
     assert.equal(
       summarize(report, corpus, approvals).approvedReviews.length,

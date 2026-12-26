@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { callCloudflareJev, evaluateJevCases } from "@dustwave/test-core/jev";
-import { controls } from "./jev-cases.mjs";
+import { controls, withBookingContext } from "./jev-cases.mjs";
 import { readProject } from "./project-config.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -39,7 +39,7 @@ export function loadPolicy() {
   return {
     ...policy,
     evaluatorSha256: sha256(fs.readFileSync(path.join(ROOT, evaluator))),
-    controlsSha256: sha256(JSON.stringify(controls)),
+    controlsSha256: sha256(JSON.stringify(controls.map(withBookingContext))),
   };
 }
 
@@ -286,7 +286,7 @@ export async function main(args = process.argv.slice(2)) {
     rendered.some((row) => row.expected || row.split)
   )
     throw new Error("Synthetic renderer capture is incomplete");
-  const corpus = [...controls, ...rendered];
+  const corpus = [...controls, ...rendered].map(withBookingContext);
   const sourcePaths = [
     "scripts/jev-evaluation.mjs",
     "scripts/jev-cases.mjs",

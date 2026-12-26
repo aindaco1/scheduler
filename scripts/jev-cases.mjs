@@ -24,6 +24,25 @@ export const requirements = {
     "This is a reminder about an existing meeting, rather than a newly created booking or a cancellation.",
 };
 
+// The reference describes the fixture, never the expected verdict. Give the
+// same context to faithful, contradictory and incomplete examples.
+export function withBookingContext(source) {
+  const rules = source.requirements;
+  if (rules.in_progress || rules.no_early_confirmation)
+    return {
+      ...source,
+      reference:
+        "Booking status: pending. The guest has requested a time and has a private link to check on the request. The calendar has not yet confirmed the meeting.",
+    };
+  if (rules.meaning === requirements.rescheduled)
+    return {
+      ...source,
+      reference:
+        "Booking status: confirmed. The calendar has already moved the meeting to the new date and time. The guest can make further changes until 24 hours before the meeting.",
+    };
+  return source;
+}
+
 // Frozen before the first live evaluation. Separate validation examples are not
 // used to choose the margin. Labels are engineering judgments, not certification.
 const pairs = [

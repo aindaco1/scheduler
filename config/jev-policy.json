@@ -1,6 +1,6 @@
 {
   "minimumMargin": 0.1,
   "models": ["jev-1.13.0"],
-  "protocolSha256": "0096cddac736992f706c6520fd09bab82f2a7a87f617023857b05dd03bc6cbdd",
+  "protocolSha256": "b7eb647ca17be732542b90cff4f9ea5cfebe4666e5a220b78fbc648870e4577d",
   "note": "December 26, 2026. Distinguish pending and completed actions from meeting details and future options. Preserve the margin, model and all existing controls."
 }
