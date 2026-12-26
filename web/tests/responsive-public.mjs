@@ -283,6 +283,16 @@ export async function checkResponsivePublic(
         );
         await page.locator('[name="name"]').fill("Responsive Test Guest");
         await page.locator('[name="email"]').fill(booking.email);
+        assert.equal(
+          await page.locator('[name="topic"]').getAttribute("aria-describedby"),
+          "note-privacy",
+        );
+        assert.match(
+          await page.locator("#note-privacy").innerText(),
+          locale === "es"
+            ? /invitación de calendario.*datos sensibles/
+            : /calendar invitation.*sensitive details/,
+        );
         await page
           .locator('[name="topic"]')
           .fill("I would like to discuss a project at the studio.");

@@ -224,7 +224,11 @@ describe("Admin booking notification", () => {
     "includes the %s meeting destination and omits an empty guest note",
     (mode) => {
       const joinUrl =
-        mode === "in-person" ? undefined : `https://${mode}.example/fixture`;
+        mode === "in-person"
+          ? undefined
+          : mode === "meet"
+            ? "https://meet.google.com/fixture-room"
+            : "https://zoom.us/j/123";
       const email = adminBookingEmail(
         { ...booking, mode, location: "Fixture studio", joinUrl },
         settings,
@@ -238,6 +242,67 @@ describe("Admin booking notification", () => {
     },
   );
 });
+it.each([
+  ["meet", "https://meet.google.com/abc-defg-hij"],
+  ["zoom", "https://us02web.zoom.us/j/123?pwd=sample%2Bvalue&lang=es"],
+  ["zoom", "https://studio.zoom.us/my/conversation"],
+  ["zoom", "https://zoomgov.com/j/123"],
+] as const)(
+  "links directly to the original %s destination in each locale",
+  (mode, joinUrl) => {
+    for (const locale of ["en", "es"] as const) {
+      const b = { ...booking, mode, locale, joinUrl };
+      const origin = "https://scheduler.example";
+      for (const email of [
+        adminBookingEmail(b, settings, origin, "owner@example.test"),
+        ...(["confirmed", "reminder", "rescheduled"] as const).map((kind) =>
+          bookingEmail(b, settings, origin, "fixture", kind),
+        ),
+      ]) {
+        expect(email.text).toContain(joinUrl);
+        expect(email.html).toContain(
+          `href="${joinUrl.replaceAll("&", "&amp;")}"`,
+        );
+        expect(email.html).toContain(
+          locale === "es" ? "Unirse por " : "Join via ",
+        );
+      }
+    }
+  },
+);
+
+it.each([
+  "",
+  "http://zoom.us/j/123",
+  "https://zoom.us.example/j/123",
+  "https://user@zoom.us/j/123",
+  "https://zoom.us:8080/j/123",
+  "https://zoom.us/signin",
+  "https://meet.google.com/abc-defg-hij",
+])(
+  "keeps private details available without an unsupported Zoom link",
+  (joinUrl) => {
+    const email = bookingEmail(
+      {
+        ...booking,
+        mode: "zoom",
+        joinUrl,
+        changeMessage: "https://notes.example",
+      },
+      settings,
+      "https://scheduler.example",
+      "private-token",
+      "rescheduled",
+    );
+    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html).toContain("/manage/#id=");
+    expect(email.html).toContain("private-token");
+    if (joinUrl)
+      for (const part of [email.html, email.text])
+        expect(part).not.toContain(joinUrl);
+  },
+);
+
 const note =
   'Sorry about the change <script>alert("x")</script>.\nThank you & see you soon!';
 const render = (

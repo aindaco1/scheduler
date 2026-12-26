@@ -1,6 +1,7 @@
 import { meetingDate } from "./time-label";
 import { changePolicy, escapeHtml as escape } from "./text";
 import { arrivalHeading } from "./booking-location";
+import { safeHttps } from "./branding";
 import { fetchProvider } from "./provider-fetch";
 import {
   ResendApiError,
@@ -88,7 +89,25 @@ function meeting(booking: Booking, zone: string): Part {
 }
 
 function destination(booking: Booking): Part {
-  return paragraph(booking.joinUrl || booking.location);
+  if (booking.mode === "in-person") return paragraph(booking.location);
+  // Only provider joining URLs become links. The private details action remains
+  // available for a missing or unfamiliar provider destination.
+  const href = safeHttps(booking.joinUrl);
+  if (!href) return paragraph("");
+  const { hostname, username, password, port, pathname } = new URL(href);
+  const meet = booking.mode === "meet";
+  const supported = meet
+    ? hostname === "meet.google.com" && /^\/[a-z0-9-]+\/?$/i.test(pathname)
+    : /(^|\.)(zoom\.us|zoom\.com|zoomgov\.com)$/.test(hostname) &&
+      /^\/(j|my|w)\/[\w.-]+\/?$/.test(pathname);
+  if (!supported || username || password || port) return paragraph("");
+  const label =
+    (booking.locale === "es" ? "Unirse por " : "Join via ") +
+    (meet ? "Google Meet" : "Zoom");
+  return {
+    text: `${label}: ${href}`,
+    html: `<p style="margin:10px 0 0"><a href="${escape(href)}" style="color:inherit;font-weight:600;text-decoration:underline">${label}</a></p>`,
+  };
 }
 
 export function adminBookingEmail(

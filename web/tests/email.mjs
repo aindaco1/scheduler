@@ -123,12 +123,16 @@ export async function checkEmails(browser, settings) {
             );
           } else if (kind !== "login") assert.match(visible, /Asia\/Tokyo/);
           const links = page.getByRole("link");
+          const video = mode === "meet" || mode === "zoom";
+          assert.equal(
+            await links.count(),
+            kind === "cancelled" ? 0 : video ? 2 : 1,
+          );
           assert.equal(
             await page.locator(".action").count(),
             kind === "cancelled" ? 0 : 1,
           );
-          if (kind === "cancelled") assert.equal(await links.count(), 0);
-          else
+          if (kind !== "cancelled")
             assert.ok(
               (await page.locator(".action").boundingBox()).height >= 44,
             );
