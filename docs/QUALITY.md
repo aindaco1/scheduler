@@ -252,9 +252,11 @@ pending copy. Shared evidence remains advisory;
 the consumer's `schedulerGate.passed` is the mandatory outcome. A complete API
 response and `releaseAccepted: false` in shared evidence are not release approval.
 
-The pending check distinguishes meeting details from claims that the booking
-is already confirmed. The rescheduling check distinguishes a completed move
-from the option to change it again. The browser suite independently checks
+The [pending and rescheduling checks](research/jev-stability-2026-12-26.md)
+give the judge synthetic booking context for comparison. Only the message
+itself can establish its status. Waiting for calendar confirmation must be
+clear and consistent throughout. A completed move must include the new time,
+even when the guest can still change it again. The browser suite independently checks
 pending and confirmed states, management actions and the rescheduling subject,
 date, time and zone in both languages and email formats.
 

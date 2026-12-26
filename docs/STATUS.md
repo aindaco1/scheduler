@@ -10,6 +10,13 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 
 ## Release verification
 
+### December 26 — Jev review stability
+
+- **Local** · Both dependency audits, 16 Jev unit tests, 307 Worker tests, 124 responsive checks and the deployment dry run passed. Replay of three saved evaluations reproduced the two approved reviews and the failure.
+- **CI** · The [validation run](https://github.com/aindaco1/scheduler/actions/runs/51988097674) passed the required 100 questions without approvals and all 24 supplemental checks. The [investigation](research/jev-stability-2026-12-26.md) retains the earlier blocked trials.
+- **Deployment** · Evaluation and test changes only. No runtime update.
+- **Providers and recipients** · Only synthetic cases went to Jev. No calendar writes, invitations or delivery tests.
+
 ### December 26 — dropdown focus
 
 - **Local** · Both dependency audits and `npm run check:offline` passed, including 307 Worker tests, 40 admin and 84 public responsive checks. Separate Playwright runs covered pointer and keyboard transitions in Chromium, Firefox and WebKit with synthetic booking, guest rescheduling and dashboard data. Chromium also covered forced colors and increased contrast.
