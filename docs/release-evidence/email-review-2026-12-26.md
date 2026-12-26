@@ -1,8 +1,8 @@
 # December 26, 2026 · Scheduler email review
 
-[Comparison and inventory](../research/sendmate.md) · [Execution order](../ROADMAP.md#transactional-email-and-delivery) · [Release status](../STATUS.md)
+[Comparison and inventory](../research/sendmate.md) · [Implementation and deployment](email-implementation-2026-12-26.md) · [Release status](../STATUS.md)
 
-Reviewed [Scheduler 13ed9c3](https://github.com/aindaco1/scheduler/tree/13ed9c327b3cacb2d3109e77cd6a9633ba59472f) with [Platform 0.84.0](https://github.com/aindaco1/dust-wave-platform/tree/9ff538c5c4067430036b713b6b414fda131a1822). These results describe the existing code. The proposed design has no production deployment.
+Reviewed [Scheduler 13ed9c3](https://github.com/aindaco1/scheduler/tree/13ed9c327b3cacb2d3109e77cd6a9633ba59472f) with [Platform 0.84.0](https://github.com/aindaco1/dust-wave-platform/tree/9ff538c5c4067430036b713b6b414fda131a1822). These results describe the baseline before the transactional email changes.
 
 ## Local rendering
 

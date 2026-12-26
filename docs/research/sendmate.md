@@ -1,6 +1,6 @@
 # Scheduler email and the Sendmate comparison
 
-December 26, 2026 · [Local experiments and domain check](../release-evidence/email-review-2026-12-26.md) · [Execution plan](../ROADMAP.md#transactional-email-and-delivery)
+December 26, 2026 · [Local experiments and domain check](../release-evidence/email-review-2026-12-26.md) · [Subsequent implementation](../release-evidence/email-implementation-2026-12-26.md) · [Remaining work](../ROADMAP.md#transactional-email-and-delivery)
 
 **The saved brand disappears in email.** A guest who sees a saved brand on the booking page gets a confirmation headed only by the host's name. The owner receives a sign-in link that looks unrelated to either page. The current light colors already match Scheduler. The highest-value work is to make the sender recognizable, give each message the right next action and keep the existing delivery guarantees.
 
