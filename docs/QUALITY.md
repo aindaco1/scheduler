@@ -2,6 +2,8 @@
 
 Initially reviewed September 9, 2026 and refreshed for 1.0 on September 10 against the current application, generated pages, Workers-runtime fixtures, and the Pool/Store documentation. This is an engineering review with regression fixes, not an independent penetration test, formal WCAG conformance statement, or native-speaker translation certification. Deployment and measured production results are recorded separately in [STATUS.md](STATUS.md).
 
+For 1.0.12 and 1.0.13, see the [current verification record](STATUS.md#release-verification). The [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) covers both write modes, the 25-hour daily cap, repeated times, session revocation, owner moves, stale diagnostics and logo filtering. The [mixed-format recovery drill](release-evidence/release-1.0.12-2026-12-26.md) verified restoration and quarantine in a disposable namespace.
+
 The September 10 [1.0.1 audit report](release-evidence/security-audit-1.0.1-2026-09-10.md) supersedes the initial security/restore review below. It includes resolved provider transport, stale credential/email, diagnostics, request-abuse and Ruby dependency findings, plus an actual isolated Cloudflare restore/quarantine drill. The full local candidate check passed 176 Worker tests and the existing browser/fork/quality matrix; release CI/deployment remains separately recorded.
 
 ## Practices reused
@@ -101,7 +103,7 @@ npm run audit:dependencies
 npm run benchmark:availability -- --samples 30
 ```
 
-`check:offline` runs the pinned shared-template contract, TypeScript, Workers-runtime tests, production build, quality gates, independent fork setup, browser flows/axe and a Wrangler dry run. `config/quality-budgets.json` owns the asset limits. The booking and management pages load the timezone/slot-picker code only when a picker opens. Budgets count initial shared imports separately from lazy code, with all code still subject to the aggregate limit. Exact footprints are written to the quality artifact. Calendar responses remain private/no-store; only content-addressed assets and saved public logos receive long-lived cache headers.
+`check:offline` runs the pinned shared-template contract, TypeScript, Workers-runtime tests, production build, quality gates, independent fork setup, browser flows/axe and a Wrangler dry run. `config/quality-budgets.json` owns the asset limits. Budgets count initial shared imports separately from lazy code, with all code still subject to the aggregate limit. Exact footprints are written to the quality artifact. Calendar responses remain private/no-store; only content-addressed assets and saved public logos receive long-lived cache headers.
 
 Local evidence goes to ignored `work/audit` and `work/frontend`. CI retains fixture screenshots, quality metrics, the translation packet and synthetic Jev evidence for 14 days. It never calls real calendars or sends invitations. The read-only availability benchmark collects sequential duration/status samples without event/guest bodies; its p95 is emitted only for 30 samples. It is not real-user LCP/INP/CLS or sustained-load evidence.
 
@@ -140,7 +142,7 @@ its failures. Standalone `test:jev` does not claim the Worker suite ran.
 
 ### Ownership and inputs
 
-Reuse Platform Test Core 0.3.0's `@dustwave/test-core/jev` entry for request
+Reuse the pinned Platform Test Core package’s `@dustwave/test-core/jev` entry for request
 construction, bounded Cloudflare transport, complete response validation and
 probability routing. Scheduler owns requirements, controls, source capture,
 credentials, budget and the required gate. No runtime Worker/browser import,
@@ -180,8 +182,9 @@ and `CLOUDFLARE_API_TOKEN`. Locally, an existing Wrangler login is used if no to
 is set. A Wrangler session that can deploy may lack Workers AI permission.
 The CI runner supplies its dedicated token to the evaluator and excludes it
 from the build and test subprocesses. On HTTP 401 or 403, check the account
-and Workers AI permission for that specific credential. The runner reports
-the status without exposing provider details. CI requires the explicit token
+and Workers AI permission for that specific credential. For a local login without that permission, run `npm run check:offline` locally and verify the full hosted run for the same source. The runner reports
+the status without exposing provider details. Scope the API token to the check
+so Wrangler can use the deployment identity for the subsequent deploy. CI requires the explicit token
 and never opens a login flow. Do not put
 tokens in command arguments, fixtures, runtime secrets or committed files.
 

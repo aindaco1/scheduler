@@ -1,6 +1,6 @@
 # What Scheduler can learn from Punctual
 
-December 26, 2026 · [Rollout](../ROADMAP.md#priorities-from-the-punctual-review) · [Implementation evidence](../release-evidence/punctual-implementation-2026-12-26.md) · [Local experiments](../release-evidence/punctual-review-2026-12-26.md)
+December 26, 2026 · [Release verification](../STATUS.md#release-verification) · [Follow-up checks](../ROADMAP.md#priorities-from-the-punctual-review) · [Implementation evidence](../release-evidence/punctual-implementation-2026-12-26.md) · [Local experiments](../release-evidence/punctual-review-2026-12-26.md)
 
 **Keep one owner, one scheduling policy and one durable queue.** The most useful ideas are testing the same slot from several perspectives, helping an owner move a meeting safely, limiting how often a mailbox can be contacted, and making setup problems actionable. Punctual also offers a useful example of what happens when a product has to coordinate several hosts. Scheduler can avoid much of that complexity.
 

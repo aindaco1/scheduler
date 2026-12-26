@@ -13,14 +13,16 @@ An open-source, self-hosted meeting scheduler for one person. Guests choose a me
 - Gives you weekly availability, recurring and temporary blackouts, inclusive date ranges, in-person-only travel blocks and optional U.S. federal holiday blackouts.
 - Lets you set booking notice, how far ahead guests can book, default video/in-person gaps, per-type gap overrides, daily limits and change deadlines.
 - Sends calendar invitations through Google and confirmations, changes and up to three reminders through Resend. New confirmed bookings also notify the admin by email. Guests can cancel or reschedule; owners can include a message with a change.
-- Shows both local times when the owner moves a meeting across time zones. When a clock time repeats, guests and owners see its UTC offset.
-- Shows saved setup, calendar checks and held email in Settings. Owners can sign out on all devices.
+- Lets owners [choose an available time](docs/OPERATIONS.md#booking-consistency-and-recovery) and review it in both time zones. Repeated times show their UTC offset. Daily limits cover the entire day in the schedule time zone, even on a 25-hour day.
+- Shows saved settings, the last successful calendar conflict check and held email in [Calendar connections](docs/OPERATIONS.md#owner-access-and-diagnostics). Owners can revoke all sessions and unused sign-in links together.
 - Includes a private dashboard, logo upload, optional brand name, optional Spanish, a Dark mode button that follows the system until you choose a different theme, and mobile/tablet layouts. Turnstile protects booking without an email-verification step.
-- Share individual meeting types from the dashboard with Copy link. Public pages include meeting-specific social previews and structured data in their initial HTML.
+- Lets owners share individual meeting types from the dashboard with **Copy link**. Public pages include meeting-specific social previews and structured data in their initial HTML.
 
 Jekyll builds the pages; a Cloudflare Worker serves the app and API. One SQLite Durable Object holds the owner's data. There is no separate database server, Redis, D1 or KV to operate.
 
 ## Installation and setup
+
+**Upgrading an existing scheduler?** Follow the [reader-first procedure](docs/OPERATIONS.md#encrypted-record-upgrades) before deploying 1.0.13 over a version older than 1.0.12. Keep the original encryption key and namespace. Fresh installations can start with 1.0.13.
 
 You'll need Git, Node.js 24 or later, Ruby 3.1 or later with Bundler, a Cloudflare account with a domain, a Google account, and a Resend sending domain. iCloud and Zoom are optional. Cloudflare and provider usage may incur charges.
 
@@ -55,9 +57,10 @@ You'll need Git, Node.js 24 or later, Ruby 3.1 or later with Bundler, a Cloudfla
 
 3. **Connect your services.** Follow the [account, OAuth and secret setup guide](docs/FORKING.md#3-provision-your-accounts-and-secrets). It lists every required secret, callback URL and sending-domain step. You need your own credentials; the demo's connections do not transfer to a fork. Never commit credentials or paste them into public configuration.
 
-4. **Check and deploy:**
+4. **Check and deploy.** The full check needs a separate [Workers AI credential for Jev](docs/QUALITY.md#credentials-spending-and-ci). Scope the Workers AI token to the check command. Deploy in a separate session with your Wrangler deployment credentials.
 
    ```sh
+   npm run audit:dependencies
    npm run check
    npx wrangler deploy --secrets-file .env.production
    ```
@@ -88,7 +91,7 @@ Open `http://localhost:8787/your-name` (or `/alonso` in the unchanged upstream c
 | `npm run clean -- --dry-run` | List disposable generated output |
 | `npm run clean` | Remove generated output; retain dependencies, secrets and local database state |
 
-Use the project build command rather than bare `jekyll build`. The full check requires Cloudflare Workers AI authentication for Jev; see [test setup and interpretation](docs/QUALITY.md#required-jev-development-check). Jev is development tooling and does not run in the deployed scheduler. See [operations](docs/OPERATIONS.md) for maintenance and [contributing](docs/CONTRIBUTING.md) for development conventions.
+Use `npm run build` to generate routes and assets before Jekyll runs. An authenticated deployment session can still return HTTP 401 for Jev. The [test guide](docs/QUALITY.md#credentials-spending-and-ci) explains the dedicated CI credential and the difference between local checks and a full release run. See [operations](docs/OPERATIONS.md) for maintenance and [contributing](docs/CONTRIBUTING.md) for development conventions.
 
 ## Documentation
 

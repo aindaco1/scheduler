@@ -128,5 +128,5 @@ controlled booking did honor Scheduler's joining defaults, as recorded in the
 live acceptance above; it does not establish the original meeting's settings.
 
 No meeting IDs, real joining URLs, passcodes, guest details or calendar contents
-are retained here. [Status](../STATUS.md#zoom-pre-join-preview-investigation--october-2)
+are retained here. [Archived status](../history/release-notes-2026.md#zoom-pre-join-preview-investigation--october-2)
 records local tests, deployment read-back and provider/recipient limits separately.

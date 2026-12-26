@@ -6,7 +6,7 @@ Current behaviour belongs in the [documentation index](README.md), completed cha
 
 ## Priorities from the Punctual review
 
-The [source comparison](research/punctual.md), [initial reproductions](release-evidence/punctual-review-2026-12-26.md) and [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) cover the six priorities. See the [changelog](../CHANGELOG.md) for the implementation and [operations guide](OPERATIONS.md#encrypted-record-upgrades) for safe upgrades.
+The [source comparison](research/punctual.md), [initial reproductions](release-evidence/punctual-review-2026-12-26.md) and [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) cover the six priorities. All six changes shipped in [1.0.12 and 1.0.13](STATUS.md#release-verification). The [operations guide](OPERATIONS.md#encrypted-record-upgrades) covers safe upgrades.
 
 - [ ] Verify a long owner day and a repeated guest time against an isolated calendar with consenting participants before claiming provider acceptance.
 - [ ] Review existing logos with the owner. Only a deliberate replacement changes an existing logo URL.

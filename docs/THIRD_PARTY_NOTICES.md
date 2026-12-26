@@ -6,4 +6,4 @@
 - ical.js: MPL-2.0, unmodified dependency with source and notices in npm distribution.
 - tsdav, Temporal polyfill, Zod, sax and xml-js: retain the licenses in their npm distributions.
 
-CloudMeet and Protoxide informed research; their implementation was not copied into this application. Proprietary Gambado font binaries are not included.
+CloudMeet, Protoxide and [Punctual](research/punctual.md) informed the design research. Scheduler uses its own implementation. Proprietary Gambado font binaries are not included.
