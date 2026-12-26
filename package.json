@@ -45,7 +45,7 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",
     "@dustwave/test-core": "file:shared/dust-wave-platform/packages/test-core",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/sax": "1.2.7",
     "acorn": "8.19.2",
@@ -53,11 +53,11 @@
     "esbuild": "0.28.2",
     "jsonc-parser": "3.3.1",
     "prettier": "3.10.3",
-    "sass": "1.109.0",
+    "sass": "2.2.0",
     "sharp": "0.35.6",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "4.1.12",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.1"
   },
   "overrides": {
     "sharp": "$sharp",
