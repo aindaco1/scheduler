@@ -14,8 +14,9 @@ Updated December 26, 2026. [Scheduler 1.0.13](https://github.com/aindaco1/schedu
 
 - **Local** · Documentation links and archived text verified. Both dependency audits and `npm run check:offline` passed, including all 301 Worker tests.
 - **CI** · [PR 58](https://github.com/aindaco1/scheduler/pull/58) passed its checks. The [main run](https://github.com/aindaco1/scheduler/actions/runs/51930212181) authenticated and answered all 100 questions. It stopped on [one Spanish email review](release-evidence/maintenance-2026-12-26.md#ci-review) under the current policy.
-- **Deployment** · The owner [approved the exact Spanish text](release-evidence/maintenance-2026-12-26.md#owner-decision). The existing 1.0.13 writer remains live during fresh checks.
-- **Providers and recipients** · The maintenance checks used synthetic fixtures. No live invitation or email was sent.
+- **Owner decision** · [Exact-copy approval](release-evidence/maintenance-2026-12-26.md#owner-decision) in [PR 59](https://github.com/aindaco1/scheduler/pull/59) resolved the review. [Trusted branch](https://github.com/aindaco1/scheduler/actions/runs/51931391258) and [trusted main](https://github.com/aindaco1/scheduler/actions/runs/51931702428) each evaluated 100 questions with zero blocking findings.
+- **Deployment** · At 10:03 UTC Worker `d318db8a-0596-4c5f-af53-c8b417ae8c3a` served 100% of traffic from `8084ef698bf8ace147413ad824c8ebd4e4dfcce9`. Version 1.0.13 still uses `v1` writes on the original namespace. All 17 routes and 16 asset hashes passed [verification](release-evidence/maintenance-2026-12-26.md#deployment).
+- **Providers and recipients** · Two read-only availability checks returned HTTP 200. No live calendar write, invitation, email delivery or recipient test was initiated.
 
 ### December 26 — compatible reader and encrypted writes
 
