@@ -10,6 +10,12 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 
 ## Release verification
 
+### December 26 — transactional email review
+
+- **Local** · [Rendering and outbox evidence](release-evidence/email-review-2026-12-26.md) covers 31 synthetic messages, 307 passing Scheduler tests, 20 passing Platform tests and two temporary experiments. The [comparison](research/sendmate.md) and [plan](ROADMAP.md#transactional-email-and-delivery) describe the findings and proposed changes.
+- **CI and deployment** · Documentation only. No new CI run or deployment.
+- **Providers and recipients** · Read-only Resend and public DNS checks confirmed the documented sending domain was verified, tracking was off and DMARC was in monitoring mode. No live messages, bookings or invitations. No new recipient verification.
+
 ### December 26 — Jev review stability
 
 - **Local** · Both dependency audits, 16 Jev unit tests, 307 Worker tests, 124 responsive checks and the deployment dry run passed. Replay of three saved evaluations reproduced the two approved reviews and the failure.
