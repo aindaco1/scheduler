@@ -5,18 +5,17 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { callCloudflareJev, evaluateJevCases } from "@dustwave/test-core/jev";
-import { controls } from "./jev-cases.mjs";
+import { controls, withBookingContext } from "./jev-cases.mjs";
 import { readProject } from "./project-config.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const INPUT_USD_PER_MILLION = 0.042; // TypeSafe reference, 2026-09-23; not a Cloudflare billing cap.
 const MAX_QUESTIONS = 100;
-const protocolFiles = [
-  "scripts/jev-cases.mjs",
-  "web/tests/jev.mjs",
-  "shared/dust-wave-platform/packages/test-core/src/jev.js",
-];
+const evaluator = "shared/dust-wave-platform/packages/test-core/src/jev.js";
+const protocolFiles = ["scripts/jev-cases.mjs", "web/tests/jev.mjs", evaluator];
+const fixedControls = controls.map(withBookingContext);
+const jsonHash = (value) => sha256(JSON.stringify(value));
 
 export function protocolDigest() {
   return sha256(
@@ -30,33 +29,44 @@ export function protocolDigest() {
 }
 
 export function loadPolicy() {
-  const policy = JSON.parse(
+  const { protocolSha256, note, ...policy } = JSON.parse(
     fs.readFileSync(path.join(ROOT, "config/jev-policy.json"), "utf8"),
   );
-  if (policy.protocolSha256 !== protocolDigest())
+  if (protocolSha256 !== protocolDigest())
     throw new Error(
       "Jev questions or controls changed: review the policy and validation before updating its digest",
     );
-  return policy;
+  // Review the source lock on every change. A review of rendered copy is
+  // scoped to the actual grading rules, controls and complete model request.
+  return {
+    ...policy,
+    evaluatorSha256: sha256(fs.readFileSync(path.join(ROOT, evaluator))),
+    controlsSha256: jsonHash(fixedControls),
+  };
 }
 
-function approvedReview(report, source, key, result, approvals) {
-  if (
-    source.expected ||
-    !report.complete ||
-    report.error ||
-    result?.findings[key]?.decision !== "review"
-  )
-    return undefined;
+function canReview(report, source, key, row) {
+  return (
+    !source.expected &&
+    report.complete &&
+    !report.error &&
+    row?.request &&
+    row.result?.findings[key]?.decision === "review" &&
+    report.policy.models.includes(row.result.model)
+  );
+}
+
+function approvedReview(report, source, key, row, approvals) {
+  if (!canReview(report, source, key, row)) return undefined;
   return approvals.find(
     (approval) =>
       approval.caseId === source.id &&
       approval.question === key &&
       approval.candidateSha256 === sha256(source.candidate) &&
       approval.requirementSha256 === sha256(source.requirements[key]) &&
-      approval.policySha256 === sha256(JSON.stringify(report.policy)) &&
-      approval.model === result.model &&
-      report.policy.models.includes(result.model) &&
+      approval.policySha256 === jsonHash(report.policy) &&
+      approval.requestSha256 === jsonHash(row.request) &&
+      approval.model === row.result.model &&
       approval.approvedBy &&
       approval.approvedAt &&
       approval.reason,
@@ -74,12 +84,13 @@ export function summarize(report, corpus, approvals = []) {
   let blockingFindings = 0;
   const approvedReviews = [];
   for (const source of corpus) {
-    const result = results.get(source.id)?.result;
+    const row = results.get(source.id);
+    const result = row?.result;
     inputTokens += result?.usage.input_tokens || 0;
     const findings = result?.findings || {};
     for (const key of Object.keys(source.requirements)) {
       if (findings[key]?.decision === (source.expected || "pass")) continue;
-      const approval = approvedReview(report, source, key, result, approvals);
+      const approval = approvedReview(report, source, key, row, approvals);
       if (approval) approvedReviews.push(approval);
       else blockingFindings++;
     }
@@ -88,10 +99,12 @@ export function summarize(report, corpus, approvals = []) {
     );
     const bucket = source.expected ? labels[source.split] : rendered;
     if (decisions.some((d) => !d)) bucket.missing++;
+    else if (
+      decisions.some((d) => d !== "review" && d !== (source.expected || "pass"))
+    )
+      bucket.fail++;
     else if (decisions.includes("review")) bucket.review++;
-    else if (decisions.every((d) => d === (source.expected || "pass")))
-      bucket[source.expected ? "correct" : "pass"]++;
-    else bucket.fail++;
+    else bucket[source.expected ? "correct" : "pass"]++;
   }
   const passed = report.complete && !report.error && blockingFindings === 0;
   return {
@@ -154,20 +167,24 @@ export function reviewMarkdown(report, corpus, metadata, approvals = []) {
     lines.push(`### ${source.id}`, "", ...(row?.error ? [row.error, ""] : []));
     for (const [key, requirement] of findings) {
       const finding = row?.result?.findings[key];
-      const approval = approvedReview(
-        report,
-        source,
-        key,
-        row?.result,
-        approvals,
-      );
+      const approval = approvedReview(report, source, key, row, approvals);
       lines.push(
         `- ${finding?.decision || "unevaluated"} (expected ${source.expected || "pass"}): ${requirement} Probabilities: ${JSON.stringify(finding?.probabilities || {})}.`,
       );
+      if (row?.request)
+        lines.push(
+          `  Question \`${key}\` · Request SHA-256 \`${jsonHash(row.request)}\` · Policy SHA-256 \`${jsonHash(report.policy)}\``,
+        );
       if (approval)
         lines.push(
           `  Human review accepted by ${approval.approvedBy} on ${approval.approvedAt}: ${approval.reason}`,
         );
+      else if (canReview(report, source, key, row))
+        lines.push(
+          "  No matching review. Investigate this exact finding before requesting an owner decision.",
+        );
+      else if (report.complete)
+        lines.push("  Blocked. Owner approval cannot override this result.");
     }
     lines.push(
       "",
@@ -280,11 +297,10 @@ export async function main(args = process.argv.slice(2)) {
     rendered.some((row) => row.expected || row.split)
   )
     throw new Error("Synthetic renderer capture is incomplete");
-  const corpus = [...controls, ...rendered];
+  const corpus = [...fixedControls, ...rendered.map(withBookingContext)];
   const sourcePaths = [
     "scripts/jev-evaluation.mjs",
-    "scripts/jev-cases.mjs",
-    "web/tests/jev.mjs",
+    ...protocolFiles,
     "web/manage.ts",
     "web/booking.ts",
     "web/slots.ts",
@@ -292,7 +308,6 @@ export async function main(args = process.argv.slice(2)) {
     "worker/src/email.ts",
     "config/jev-policy.json",
     "config/jev-reviews.json",
-    ...protocolFiles.slice(1),
   ];
   const questionCount = corpus.reduce(
     (n, row) => n + Object.keys(row.requirements).length,
@@ -306,7 +321,7 @@ export async function main(args = process.argv.slice(2)) {
       : "browser suite and email capture",
     reservedEstimateUsd: budget(questionCount, maximum),
     inputUsdPerMillion: INPUT_USD_PER_MILLION,
-    corpusSha256: sha256(JSON.stringify(corpus)),
+    corpusSha256: jsonHash(corpus),
     sourceHashes: Object.fromEntries(
       sourcePaths.map((file) => [
         file,

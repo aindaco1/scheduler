@@ -252,18 +252,36 @@ pending copy. Shared evidence remains advisory;
 the consumer's `schedulerGate.passed` is the mandatory outcome. A complete API
 response and `releaseAccepted: false` in shared evidence are not release approval.
 
-Explicit owner approval can resolve a specific uncertain rendered finding.
-[Review approvals](../config/jev-reviews.json) bind the case, question, complete
-candidate text, requirement, policy and recognized model by exact values/hashes.
-The English pending screen and [Spanish rescheduling email](release-evidence/maintenance-2026-12-26.md#owner-decision)
-have exact-copy approvals under the current protocol. The [October decision](research/jev-rescheduled-email-2026-10-13.md#owner-decision)
-applied to the previous protocol. Even identical text needs a new owner decision
-when the policy digest changes.
-Each approval accepts only a `review` result, never a `fail`, control mismatch, missing
-answer, incomplete run or different model. Changed text or policy invalidates
-it. The gate reports applied approvals separately; raw decisions, probabilities
-and review counts remain unchanged in the evidence. New approvals require an
-explicit review decision and a committed record, never an automatic update.
+The [pending and rescheduling checks](research/jev-stability-2026-12-26.md)
+give the judge synthetic booking context for comparison. Only the message
+itself can establish its status. Waiting for calendar confirmation must be
+clear and consistent throughout. A completed move must include the new time,
+even when the guest can still change it again. The browser suite independently checks
+pending and confirmed states, management actions and the rescheduling subject,
+date, time and zone in both languages and email formats.
+
+The runner checks the source digest before evaluation. After a reviewed source
+update, an unrelated fixture or formatting change need not invalidate a decision
+about unchanged output. [Review approvals](../config/jev-reviews.json) require
+the same case, question, candidate, requirement, recognized model and two digests
+reported in `review.md`.
+
+- `requestSha256` covers the complete serialized Jev request, including any
+  reference, instructions, criteria and companion questions.
+- `policySha256` covers the scoring policy, including the minimum margin, model
+  allowlist, shared evaluator source and all labeled controls.
+
+An existing match resolves only that specific `review` on a fresh, complete
+evaluation. Scores may vary. A failure still blocks, as do unapproved reviews,
+missing answers, unknown models and control mismatches. The evidence retains
+the raw answers and lists applied approvals separately. A mixed case with a
+failure and a review counts as a failure. Never retry until a pass appears.
+
+The [English pending](release-evidence/focus-2026-12-26.md#english-pending-message)
+and [Spanish rescheduling](release-evidence/maintenance-2026-12-26.md#owner-decision)
+records apply to their original questions and policy. Keep them for historical
+verification. Do not transfer approval to a revised question. A new decision
+requires an explicit owner review and a committed record.
 
 Investigate flags against actual source/rendered behavior. Preserve the failing
 report, fix a demonstrated product defect or revise a demonstrably wrong rubric,

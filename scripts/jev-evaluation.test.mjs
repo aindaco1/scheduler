@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { evaluateJevCases } from "@dustwave/test-core/jev";
+import {
+  controls,
+  pendingRequirements,
+  requirements,
+  withBookingContext,
+} from "./jev-cases.mjs";
 import {
   budget,
   exitCode,
   jevFailureStatus,
   loadPolicy,
+  protocolDigest,
   summarize,
   reviewMarkdown,
 } from "./jev-evaluation.mjs";
@@ -151,20 +159,57 @@ test("fixed controls are bound to the reviewed protocol; limits reject excessive
 });
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
-const reviewReport = () =>
+test("fixture context is independent of the verdict and preserves full copy", () => {
+  for (const rules of [
+    pendingRequirements,
+    { meaning: requirements.rescheduled },
+  ]) {
+    const source = {
+      id: "fixture",
+      candidate: "Complete message",
+      requirements: rules,
+    };
+    const { reference } = withBookingContext(source);
+    assert.ok(reference);
+    for (const expected of ["pass", "fail"]) {
+      const control = { ...source, candidate: "A different message", expected };
+      assert.deepEqual(withBookingContext(control), { ...control, reference });
+    }
+  }
+  const reservation = { requirements: { meaning: requirements.reschedule } };
+  assert.deepEqual(withBookingContext(reservation), reservation);
+});
+
+test("source edits require a new source pin, independent of review identity", () => {
+  const config = JSON.parse(readFileSync("config/jev-policy.json", "utf8"));
+  assert.equal(config.protocolSha256, protocolDigest());
+  assert.deepEqual(loadPolicy(), {
+    minimumMargin: 0.1,
+    models: ["jev-1.13.0"],
+    evaluatorSha256: hash(
+      readFileSync("shared/dust-wave-platform/packages/test-core/src/jev.js"),
+    ),
+    controlsSha256: hash(JSON.stringify(controls.map(withBookingContext))),
+  });
+});
+const reviewReport = (pass = 0.51, fail = 0.48, uncertain = 0.01) =>
   run((request, result) => {
     if (request.input.state.candidate === "Current UI") {
-      result.result.answers.meaning = response(request, "pass", "jev-1.13.0", {
-        pass: 0.51,
-        fail: 0.48,
-        uncertain: 0.01,
-      }).result.answers.meaning;
+      result.result.answers.meaning = response(
+        request,
+        pass > fail ? "pass" : "fail",
+        "jev-1.13.0",
+        { pass, fail, uncertain },
+      ).result.answers.meaning;
     }
     return result;
   });
 const approvalFor = (report, source = corpus[2], question = "meaning") => ({
   caseId: source.id,
   question,
+  requestSha256: hash(
+    JSON.stringify(report.cases.find((row) => row.id === source.id).request),
+  ),
   candidateSha256: hash(source.candidate),
   requirementSha256: hash(source.requirements[question]),
   policySha256: hash(JSON.stringify(report.policy)),
@@ -172,6 +217,67 @@ const approvalFor = (report, source = corpus[2], question = "meaning") => ({
   approvedBy: "Fixture owner",
   approvedAt: "2026-09-23",
   reason: "Reviewed fixture text communicates the pending state.",
+});
+
+test("exact approvals survive score variation but never a hard failure", async () => {
+  const initial = await reviewReport();
+  const approvals = [approvalFor(initial)];
+  for (const [pass, fail, uncertain, expected] of [
+    [0.5, 0.49, 0.01, 0],
+    [0.51, 0.48, 0.01, 0],
+    [0.44, 0.55, 0.01, 1],
+    [0.45, 0.55, 0, 1],
+  ]) {
+    const report = await reviewReport(pass, fail, uncertain);
+    assert.equal(exitCode(report, corpus, false, approvals), expected);
+    const evidence = reviewMarkdown(
+      report,
+      corpus,
+      { mode: "live" },
+      approvals,
+    );
+    assert.doesNotMatch(evidence, /requesting an owner decision/);
+    if (expected) assert.match(evidence, /approval cannot override/);
+    assert.equal(
+      summarize(report, corpus, approvals).approvedReviews.length,
+      expected ? 0 : 1,
+    );
+  }
+});
+
+test("reviews bind the entire question set, reference and evaluator policy", async () => {
+  const original = await reviewReport();
+  const approval = approvalFor(original);
+  assert.equal(
+    exitCode(original, corpus, false, [
+      { ...approval, requestSha256: undefined },
+    ]),
+    1,
+  );
+  for (const change of [
+    (row) => {
+      row.request.input.state.reference = "New reference";
+    },
+    (row) => {
+      row.request.input.questions.policy.instructions += " Changed";
+    },
+    (row) => {
+      row.request.input.questions.meaning.criteria.fail = "Different";
+    },
+    (row) => {
+      delete row.request;
+    },
+    (_, policy) => {
+      policy.evaluatorSha256 = "changed";
+    },
+    (_, policy) => {
+      policy.controlsSha256 = "changed";
+    },
+  ]) {
+    const report = structuredClone(original);
+    change(report.cases[2], report.policy);
+    assert.equal(exitCode(report, corpus, false, [approval]), 1);
+  }
 });
 
 test("explicit human review accepts only its finding while preserving raw evidence", async () => {
@@ -188,6 +294,13 @@ test("explicit human review accepts only its finding while preserving raw eviden
     reviewMarkdown(report, corpus, { mode: "live" }, approvals),
     /Human review accepted by Fixture owner/,
   );
+  assert.ok(
+    reviewMarkdown(report, corpus, { mode: "live" }, approvals).includes(
+      approvals[0].requestSha256,
+    ),
+  );
+  report.cases[2].result.findings.policy.decision = "fail";
+  assert.equal(summarize(report, corpus, approvals).rendered.fail, 1);
 });
 
 test("changed text, rubric, policy, case, question or model invalidates the approval", async () => {

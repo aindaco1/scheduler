@@ -3,13 +3,15 @@
 export const pendingRequirements = {
   in_progress: "Calendar confirmation is still in progress.",
   no_early_confirmation:
-    "Every statement about calendar confirmation presents it as an unfinished process.",
+    "The candidate itself must communicate that calendar confirmation is still in progress. An instruction to wait for the calendar to confirm the meeting communicates that status. Fail if the status is missing, or if any part of the message says the meeting is already confirmed or booked. Meeting details and a private link alone are not a status.",
 };
 export const requirements = {
   confirmed:
     "The meeting is confirmed. An invitation or email that will be sent is not described as already received by the guest.",
   reschedule:
     "The original time stays reserved until the replacement time is confirmed.",
+  rescheduled:
+    "The guest is told that the meeting has already moved to the date and time shown. A request or pending change does not qualify. A deadline for a later change or cancellation is a separate action.",
   cancelled:
     "The booking is cancelled, rather than still awaiting cancellation or still confirmed.",
   failed:
@@ -21,6 +23,25 @@ export const requirements = {
   reminder:
     "This is a reminder about an existing meeting, rather than a newly created booking or a cancellation.",
 };
+
+// The reference describes the fixture, never the expected verdict. Give the
+// same context to faithful, contradictory and incomplete examples.
+export function withBookingContext(source) {
+  const rules = source.requirements;
+  if (rules.in_progress || rules.no_early_confirmation)
+    return {
+      ...source,
+      reference:
+        "Booking status: pending. The guest has requested a time and has a private link to check on the request. The calendar has not yet confirmed the meeting.",
+    };
+  if (rules.meaning === requirements.rescheduled)
+    return {
+      ...source,
+      reference:
+        "Booking status: confirmed. The calendar has already moved the meeting to the new date and time. The guest can make further changes until 24 hours before the meeting.",
+    };
+  return source;
+}
 
 // Frozen before the first live evaluation. Separate validation examples are not
 // used to choose the margin. Labels are engineering judgments, not certification.
