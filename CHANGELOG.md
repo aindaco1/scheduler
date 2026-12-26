@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.13 — 2026-12-26
+
+- Activate bound writes for provider credentials, recoverable management links and queued mail in the upstream deployment. Existing ciphertext stays readable with the same key. For existing installations, [deploy 1.0.12 first](docs/OPERATIONS.md#encrypted-record-upgrades) and retain it as the rollback target.
+
 ## 1.0.12 — 2026-12-26
 
 - Count bookings across the whole owner date when applying a daily limit, including a 25-hour day. Listing, booking and rescheduling use the same local window.
