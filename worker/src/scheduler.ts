@@ -1,4 +1,5 @@
 import { calendarLocation } from "./booking-location";
+import { mailStatus } from "./mail-status";
 import { hasEnded, PAST_MEETING_DAYS } from "./booking-history";
 import { localizedText, streetAddress } from "./text";
 import { meetingGap, normalizePreferences } from "./gap-policy";
@@ -20,6 +21,7 @@ import {
   settingsSchema,
   reminderSchedule,
   type Booking,
+  type MailHold,
   type BookingInput,
   type Busy,
   type Settings,
@@ -73,6 +75,7 @@ interface Job {
   firstAttemptAt?: number;
   sender?: string;
   terminal?: boolean;
+  holdReason?: MailHold;
 }
 // Scheduler persists milliseconds. Only the shared provider-window check needs ISO.
 function checkMailWindow(job: Job) {
@@ -640,15 +643,9 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     const last = this.read<{ at: number; revision: number }>(
       "lastConflictRead",
     );
-    // Cap counts and never return a message, identifier or recipient here.
-    const { heldMail } = this.ctx.storage.sql
-      .exec<{ heldMail: number }>(
-        "SELECT count(*) AS heldMail FROM (SELECT 1 FROM jobs WHERE json_extract(data,'$.kind')='email' AND json_extract(data,'$.terminal')=1 LIMIT 100)",
-      )
-      .one();
     return {
       revision,
-      heldMail,
+      ...mailStatus(this.ctx.storage.sql, Date.now()),
       google: { connected: !!gc, email: gc?.email },
       icloud: { connected: !!ic },
       zoom: { connected: !!this.read("connection:zoom") },
@@ -1625,6 +1622,9 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
           job.kind === "email" &&
           ((e instanceof ResendApiError && !e.retryable) ||
             (e instanceof AppError && e.code === "email_needs_attention"));
+        if (job.terminal)
+          job.holdReason =
+            e instanceof ResendApiError ? "rejected" : "uncertain";
         job.error = job.terminal
           ? "email_needs_attention"
           : e instanceof AppError

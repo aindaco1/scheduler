@@ -160,6 +160,14 @@ export interface Busy {
   gap?: number;
   bookingId?: string;
 }
+export type MailHold = "rejected" | "uncertain";
+
+export type MailIssue = {
+  audience: "guest" | "owner" | "login" | "unknown";
+  reason: MailHold | "retrying" | "expired" | "obsolete" | "unknown";
+  count: number;
+};
+
 export interface Booking {
   id: string;
   requestId: string;

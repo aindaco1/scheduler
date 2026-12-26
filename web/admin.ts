@@ -9,7 +9,12 @@ import "@dustwave/admin-shell/field-help-browser";
 import { mountAccessibleTabs } from "@dustwave/admin-shell/tabs";
 import { setDirtyButtonState } from "@dustwave/admin-shell/dirty-controls";
 import { mountUnsavedChangesGuard } from "@dustwave/admin-shell/unsaved-changes";
-import type { Settings, Weekly, CalendarChoice } from "../worker/src/model";
+import type {
+  Settings,
+  Weekly,
+  CalendarChoice,
+  MailIssue,
+} from "../worker/src/model";
 import { mergeSettings } from "./settings-merge";
 import {
   LOGO_MAX_BYTES,
@@ -57,6 +62,7 @@ interface Connections {
   lastVerified?: number | null;
   checkStale?: boolean;
   heldMail?: number;
+  mailIssues?: MailIssue[];
 }
 let settings: Settings;
 let baseline = "";
@@ -862,6 +868,54 @@ async function uploadLogo(file: File) {
     dirty();
   }
 }
+function mailNotice({ heldMail = 0, mailIssues = [] }: Connections) {
+  if (!heldMail && !mailIssues.length) return "";
+  const count = (n: number) => (n >= 100 ? "100+" : String(n));
+  const audience = {
+    guest: t("Guest", "Invitado"),
+    owner: t("Owner", "Organizador"),
+    login: t("Sign-in", "Inicio de sesión"),
+    unknown: t("Other", "Otros"),
+  };
+  const reason = {
+    rejected: t("Rejected by Resend", "Rechazado por Resend"),
+    uncertain: t("Delivery uncertain", "Entrega incierta"),
+    retrying: t("Retry pending", "Reintento pendiente"),
+    expired: t("Expired", "Caducado"),
+    obsolete: t("No longer current", "Ya no corresponde"),
+    unknown: t("Reason unavailable", "Motivo desconocido"),
+  };
+  const title = heldMail
+    ? `${t("Held email messages", "Mensajes de correo retenidos")} · ${count(heldMail)}`
+    : t("Email delivery", "Entrega de correo");
+  const rows = mailIssues
+    .map(
+      (issue) =>
+        `<li>${esc(audience[issue.audience])} · ${esc(reason[issue.reason])} · ${esc(count(issue.count))}</li>`,
+    )
+    .join("");
+  const guidance = [];
+  if (heldMail)
+    guidance.push(
+      t(
+        "Automatic retries stopped for held mail. Check delivery history in Resend before any manual send.",
+        "Se detuvieron los reintentos del correo retenido. Revisa el historial de entregas en Resend antes de enviar correo manualmente.",
+      ),
+    );
+  if (mailIssues.some((i) => i.reason === "retrying"))
+    guidance.push(
+      t("Wait for pending retries.", "Espera los reintentos pendientes."),
+    );
+  if (mailIssues.some((i) => i.reason === "expired" || i.reason === "obsolete"))
+    guidance.push(
+      t(
+        "Do not resend expired or outdated messages.",
+        "No reenvíes mensajes caducados ni desactualizados.",
+      ),
+    );
+  return `<div class="notice" data-mail><strong>${title}</strong>${rows ? `<ul>${rows}</ul>` : ""}<p>${esc(guidance.join(" "))}</p></div>`;
+}
+
 function renderConnections() {
   const target = $("[data-connections]", app);
   const c = connections;
@@ -889,7 +943,6 @@ function renderConnections() {
             "No successful conflict check yet. Verify connections.",
             "Aún no se han comprobado los conflictos. Verifica las conexiones.",
           );
-  const held = c.heldMail;
   const checklist = [
     saved.enabled
       ? t("New bookings enabled", "Nuevas reservas habilitadas")
@@ -907,7 +960,7 @@ function renderConnections() {
       (issue) => !["hours_required", "meeting_type_required"].includes(issue),
     )
     .map(connectionIssue);
-  target.innerHTML = `<div class="between connections-heading"><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div><div data-setup role="status"><strong>${t("Saved settings", "Configuración guardada")}</strong><ul>${checklist.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>${held ? `<p class="notice">${t("Held email messages", "Mensajes de correo retenidos")} · ${held >= 100 ? "100+" : held}. ${t("Automatic retries stopped. Review delivery history in Resend before sending anything manually.", "Se detuvieron los reintentos automáticos. Revisa el historial de entregas en Resend antes de enviar mensajes manualmente.")}</p>` : ""}${guidance.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${[...new Set(guidance)].map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}</div><div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
+  target.innerHTML = `<div class="between connections-heading"><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div><div data-setup role="status"><strong>${t("Saved settings", "Configuración guardada")}</strong><ul>${checklist.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>${mailNotice(c)}${guidance.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${[...new Set(guidance)].map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}</div><div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
   $("[data-verify]", target).addEventListener(
     "click",
     () => void connectionAction("/admin/verify", "POST", {}),

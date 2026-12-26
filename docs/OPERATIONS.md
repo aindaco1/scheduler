@@ -45,7 +45,7 @@ Use **Settings → Other → Sign out everywhere** after losing a device. Confir
 | Bookings paused | Leave the switch off if you only want to manage existing bookings. [Reopen the page](#pausing-new-bookings) when ready. |
 | Check saved settings | Select **Verify connections** to check the current calendar configuration. |
 | Configured | Review the time of the last successful conflict check. Cached results do not advance it. A later failure closes availability. |
-| Held email | Check [Resend delivery history](#email-delivery-and-held-failures) before any manual resend. The count stops at 100+. |
+| Email delivery and held email | Review the [status by recipient role](#email-delivery-and-held-failures). Wait for pending retries. Check Resend history before any manual send. |
 
 The timestamp records a successful calendar read. Check Zoom access and mail delivery separately.
 
@@ -204,6 +204,18 @@ References: [Worker custom domains](https://developers.cloudflare.com/workers/co
 The dashboard preserves unrelated edits if another tab connects a calendar or changes different settings while a save is pending. It re-reads current settings, merges only whole fields changed by one side, and retries once with the current revision. Competing edits to the same field (including an hours or calendar-selection list) remain a conflict; the server revision check is never bypassed.
 
 ## Email delivery and held failures
+
+**Settings → Calendar connections** shows mail issues only when there is something to review. The held total counts messages whose automatic delivery stopped. The rows also include pending retries, so adding the rows may give a different total. Each count displays 100+ at the cap. Guest, owner and sign-in identify the recipient role without displaying an address or message.
+
+| Delivery status | Next step |
+| --- | --- |
+| Retry pending | Wait for the next automatic attempt. A future scheduled reminder alone never triggers this warning. |
+| Rejected by Resend | Check sender configuration, suppression and delivery history in Resend. Resolve the cause before considering any manual action. |
+| Delivery uncertain | Verify the original attempt in Resend. A lost response can follow successful acceptance. |
+| Expired or no longer current | Leave it alone. The link or reminder expired, the token was used, or the booking changed. |
+| Reason unavailable | Older jobs may lack a specific cause. Check delivery history before acting. |
+
+The summary never opens the encrypted payload. It cannot detect a later bounce, confirm mailbox placement or trigger a resend. Older dashboards still receive the held total.
 
 The six transactional messages share an HTML layout and a plain-text version. **Settings → Your booking page → Brand name** supplies the text beside Scheduler. Clear the name to show Scheduler alone. The uploaded site logo and custom button color stay on the website. Mail uses system fonts, a high-contrast action, a light fallback and an optional dark theme without remote images. Sign-in includes both languages and states the 15-minute, one-use limit. Booking messages use the recorded language, including earlier Spanish bookings after Spanish is switched off.
 

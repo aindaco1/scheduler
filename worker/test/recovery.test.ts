@@ -838,6 +838,24 @@ describe("Coordinator recovery after overlapping actions and partial provider re
     });
   });
 
+  it("reports an uncertain attempt separately, then recognizes a superseded revision", async () => {
+    const { stub, created } = await confirmAndQueueMail();
+    await retainAndRunNow(stub, "confirmed");
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE jobs SET data=json_set(data,'$.attempts',1)",
+      );
+    });
+    await runDurableObjectAlarm(stub);
+    expect((await stub.connections()).mailIssues).toEqual([
+      { audience: "guest", reason: "uncertain", count: 1 },
+    ]);
+    await stub.cancel(created.booking.id, created.token);
+    expect((await stub.connections()).mailIssues).toEqual([
+      { audience: "guest", reason: "obsolete", count: 1 },
+    ]);
+  });
+
   it("holds permanent Resend rejections without repeating delivery attempts", async () => {
     const { stub, created } = await confirmAndQueueMail();
     const expectedKey = await retainAndRunNow(stub, "confirmed");
@@ -972,7 +990,13 @@ describe("Coordinator recovery after overlapping actions and partial provider re
     expect(adminAttempts).toBe(2);
     const diagnostics = await stub.connections();
     expect(diagnostics.heldMail).toBe(1);
+    expect(diagnostics.mailIssues).toEqual([
+      { audience: "guest", reason: "rejected", count: 1 },
+    ]);
     expect(JSON.stringify(diagnostics)).not.toContain(created.booking.id);
+    expect(JSON.stringify(diagnostics.mailIssues)).not.toMatch(
+      /@|fixture|https:|token/i,
+    );
     expect(await stub.publicConfig()).not.toHaveProperty("heldMail");
     expect((await jobs(stub)).map((j) => j.mailKind)).toEqual(["confirmed"]);
     expect((await storedBooking(stub, created.booking.id)).error).toBe(

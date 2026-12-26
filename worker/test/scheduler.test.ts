@@ -129,11 +129,12 @@ describe("private setup diagnostics", () => {
       lastVerified: null,
       checkStale: false,
       heldMail: 0,
+      mailIssues: [],
     });
     const config = await stub.publicConfig();
     expect(config.ready).toBe(false);
     expect(JSON.stringify(config)).not.toMatch(
-      /issues|heldMail|lastVerified|checkStale/,
+      /issues|mailIssues|heldMail|lastVerified|checkStale/,
     );
   });
   it("keeps a successful read through a pause, invalidates changed calendars and preserves offline edits", async () => {
@@ -227,9 +228,56 @@ describe("private setup diagnostics", () => {
     });
     expect(await stub.connections()).toMatchObject({
       heldMail: 100,
+      mailIssues: [{ audience: "unknown", reason: "unknown", count: 100 }],
       lastVerified: null,
       checkStale: true,
     });
+  });
+  it("excludes scheduled messages and separates expired, superseded and legacy jobs without exposing recipients", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    await runInDurableObject(stub, (_, state) => {
+      const { sql } = state.storage;
+      const add = (id: string, values: object) =>
+        sql.exec(
+          "INSERT INTO jobs VALUES(?,0,0,?)",
+          id,
+          JSON.stringify({
+            kind: "email",
+            terminal: true,
+            payload: "private fixture",
+            sender: "owner@example.test",
+            ...values,
+          }),
+        );
+      add("login:expired", { expires: Date.now() - 1 });
+      add("login:consumed", { expires: Date.now() + 60000 });
+      add("guest-reminder", {
+        mailKind: "reminder",
+        terminal: false,
+        attempts: 0,
+      });
+      add("earlier-booking", {
+        mailKind: "confirmed",
+        bookingId: "missing",
+        revision: 1,
+      });
+      add("owner-mail", {
+        mailKind: "admin_confirmed",
+        holdReason: "unexpected metadata",
+      });
+      add("retry", { mailKind: "rescheduled", terminal: false, attempts: 2 });
+      add("other", { kind: "booking", attempts: 2 });
+    });
+    const { heldMail, mailIssues } = await stub.connections();
+    expect(heldMail).toBe(4);
+    expect(mailIssues).toEqual([
+      { audience: "login", reason: "expired", count: 1 },
+      { audience: "guest", reason: "obsolete", count: 1 },
+      { audience: "login", reason: "obsolete", count: 1 },
+      { audience: "guest", reason: "retrying", count: 1 },
+      { audience: "owner", reason: "unknown", count: 1 },
+    ]);
+    expect(await stub.publicConfig()).not.toHaveProperty("mailIssues");
   });
   it("does not certify settings when only calendar discovery succeeds", async () => {
     const stub = await setup();

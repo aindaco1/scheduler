@@ -122,7 +122,7 @@ Cloudflare documents `no-transform` for preventing automatic [Web Analytics inje
 
 Final source/CI/deployment results and measured latency/Lighthouse outcomes are recorded in [the pre-1.0 verification history](history/pre-1.0.md#final-quality-release-verification), with a [metrics-only evidence file](release-evidence/quality-evidence-2026-09-09.json).
 
-[Email rendering](../web/tests/email.mjs) covers 31 synthetic messages at 320 and 768 pixels in both themes. It checks link destinations against plain text, keyboard focus, recipient separation, primary action size and narrow layouts with enlarged text and head styles removed. All page requests are blocked. Worker tests cover the retry cutoff, frozen payloads, cancellation omissions and localized deadlines. Sign-in and owner mail use deterministic checks outside the Jev budget. Real mail clients and receipt require separate acceptance.
+[Email rendering](../web/tests/email.mjs) covers 31 synthetic messages at 320 and 768 pixels in both themes. It checks link destinations against plain text, keyboard focus, recipient separation, primary action size and narrow layouts with enlarged text and head styles removed. All page requests are blocked. Worker tests cover the retry cutoff, frozen payloads, cancellation omissions and localized deadlines. Sign-in and owner mail use deterministic checks outside the Jev budget. Owner diagnostics tests cover private access, legacy jobs, caps, stale revisions, expiry and mixed recipient outcomes. Browser fixtures also exercise the older aggregate-only response and empty state. Real mail clients and receipt require separate acceptance.
 
 ## Required Jev development check
 

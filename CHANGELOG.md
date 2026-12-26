@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show retry, rejection, uncertain delivery, expired and superseded mail counts in Calendar connections. Keep message bodies, links and recipient addresses out of the diagnostic breakdown.
+
 - Stop uncertain mail retries at the shared 23-hour cutoff and hold inconsistent attempt history for review. Recheck the window immediately before delivery.
 - Use the saved text brand and a single accessible light and dark email layout for guest, owner and sign-in messages. Keep the one-use sign-in terms in both languages and formats. Clarify zero-hour and one-hour deadlines.
 - Link directly to supported Google Meet and Zoom rooms in active meeting mail. Omit the old destination from cancellation notices and explain where the guest note appears before booking.
