@@ -10,14 +10,20 @@ The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz
 
 ## Release verification
 
-### December 26 — six Scheduler improvements
+### December 26 — compatible reader and encrypted writes
+
+- **1.0.12** · [PR 55](https://github.com/aindaco1/scheduler/pull/55) passed [PR checks](https://github.com/aindaco1/scheduler/actions/runs/51926837542), [trusted branch CI](https://github.com/aindaco1/scheduler/actions/runs/51926811557) and [trusted main CI](https://github.com/aindaco1/scheduler/actions/runs/51927166727). The dedicated CI credential authenticated Jev for all 100 questions with zero blocking findings on both live runs.
+- **Deployment** · Commit `e2e1a950e1351faedc08ef0c961ebfb8f0d48b85` reached 100% of traffic at 09:23 UTC as Worker `264a7868-f4c7-4970-8566-029f7d7dbff2` with legacy writes. Preserve this reader for rollback. [Release evidence](release-evidence/release-1.0.12-2026-12-26.md) includes the isolated restore and quarantine.
+- **1.0.13** · The [writer release](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13) uses the same Worker code with the `v1` write variable. Its attached verification record identifies the tested commit, production version, traffic and checks after activation.
+- **Providers and recipients** · Read-only availability returned 200 twice on the reader. No calendar writes, real invitations, sign-in emails or inbox tests were performed.
+
+### December 26 — local implementation before CI
 
 [Implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) covers the daily cap, repeated times, sign-in safeguards, owner moves, setup diagnostics and privacy changes. The [upgrade procedure](OPERATIONS.md#encrypted-record-upgrades) keeps legacy writes as the first release default.
 
 - **Local** · The deterministic portion of `npm run check` passed. All 301 Worker tests passed with versioned writes and again with the legacy default. Both dependency audits passed.
-- **Live Jev** · Cloudflare returned HTTP 401 on the first request in the final run. All 100 questions remain unevaluated. `npm run check` exited 2 and release is blocked.
-- **CI** · No run for these local changes.
-- **Deployment** · No deployment, data migration, image replacement or production variable change.
+- **Local Jev** · The deployment-only Wrangler login received HTTP 401. The local command exited 2. The subsequent hosted runs above authenticated with Scheduler’s dedicated Workers AI credential and evaluated the identical corpus.
+- **Deployment** · The local implementation stage involved no deployment, data migration, image replacement or production variable change.
 - **Providers and recipients** · Calendar and mail operations used synthetic fixtures. No live invitations or recipient checks. Integration acceptance remains open.
 
 ### December 26 — local scheduling review

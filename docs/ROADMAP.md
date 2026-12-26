@@ -6,10 +6,9 @@ Current behaviour belongs in the [documentation index](README.md), completed cha
 
 ## Priorities from the Punctual review
 
-The [source comparison](research/punctual.md), [initial reproductions](release-evidence/punctual-review-2026-12-26.md) and [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) cover the six priorities. See [Unreleased](../CHANGELOG.md#unreleased) for the local changes.
+The [source comparison](research/punctual.md), [initial reproductions](release-evidence/punctual-review-2026-12-26.md) and [implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) cover the six priorities. See the [changelog](../CHANGELOG.md) for the implementation and [operations guide](OPERATIONS.md#encrypted-record-upgrades) for safe upgrades.
 
-- [ ] Complete the release checks below. Verify a long owner day and a repeated guest time against an isolated calendar with consenting participants before claiming provider acceptance.
-- [ ] Deploy the compatible encrypted-record reader first. Keep legacy writes during the rollback window. Follow the [upgrade procedure](OPERATIONS.md#encrypted-record-upgrades) before activating bound writes.
+- [ ] Verify a long owner day and a repeated guest time against an isolated calendar with consenting participants before claiming provider acceptance.
 - [ ] Review existing logos with the owner. Only a deliberate replacement changes an existing logo URL.
 - [ ] Prioritize [Google decline reconciliation](#phase-2--two-way-google-calendar-sync) within Phase 2. Begin with read-only observations.
 

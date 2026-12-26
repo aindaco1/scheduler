@@ -166,6 +166,8 @@ Disconnect removes local provider credentials and pauses bookings; revoke compro
 
 ### Encrypted record upgrades
 
+Version 1.0.12 is the compatible rollback target for 1.0.13. The upstream 1.0.13 configuration enables bound writes. On an existing installation, preserve your own settings and complete steps 1 and 2 before adopting that variable.
+
 1. Preserve the existing `ENCRYPTION_KEY` and namespace. Deploy the dual reader with `ENCRYPTION_WRITE_VERSION` absent or set to `legacy`. Keep this build as a rollback target. The first release still writes the original base64 format.
 2. Verify mixed records and quarantine with the isolated drill in [Backup and recovery](#backup-and-recovery). The local fixture restores SQL only. Verify the real bookmark, KV and alarm lifecycle in the separate disposable namespace before activation. Confirm every running reader and rollback target accepts both formats.
 3. In a later release set the non-secret Worker variable `ENCRYPTION_WRITE_VERSION` to `v1` in `wrangler.jsonc` under `vars`. New writes use `v1.` followed by base64 of the random IV and AES-GCM ciphertext with its tag. The authenticated context includes the format and exact provider key, booking ID or mail job ID. Read existing ciphertext in place. Refreshes and new writes adopt the selected version, with no bulk rewrite or guest-link change.

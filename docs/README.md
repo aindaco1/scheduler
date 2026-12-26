@@ -40,6 +40,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Release status](STATUS.md): current deployment and the limits of its verification.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
+- [1.0.12 release](release-evidence/release-1.0.12-2026-12-26.md) records trusted CI, the compatible reader and the isolated recovery drill.
 - [December 26 implementation evidence](release-evidence/punctual-implementation-2026-12-26.md) covers scheduling, owner workflows and privacy checks.
 - [December 12 CI maintenance](release-evidence/ci-maintenance-2026-12-12.md) covers the Node and Ruby setup actions and development tooling in PRs #42–44.
 - [October 13 CI maintenance](release-evidence/ci-maintenance-2026-10-13.md): dependency audit repair, pre-merge checks and merge evidence.
