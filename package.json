@@ -37,7 +37,7 @@
     "@dustwave/worker-core": "file:shared/dust-wave-platform/packages/worker-core",
     "@js-temporal/polyfill": "0.5.1",
     "ical.js": "2.2.1",
-    "sax": "1.6.1",
+    "sax": "2.0.0",
     "tsdav": "2.5.2",
     "xml-js": "1.6.11",
     "zod": "4.6.7"
