@@ -14,8 +14,10 @@ The owner page is [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz
 
 - **1.0.12** · [PR 55](https://github.com/aindaco1/scheduler/pull/55) passed [PR checks](https://github.com/aindaco1/scheduler/actions/runs/51926837542), [trusted branch CI](https://github.com/aindaco1/scheduler/actions/runs/51926811557) and [trusted main CI](https://github.com/aindaco1/scheduler/actions/runs/51927166727). The dedicated CI credential authenticated Jev for all 100 questions with zero blocking findings on both live runs.
 - **Deployment** · Commit `e2e1a950e1351faedc08ef0c961ebfb8f0d48b85` reached 100% of traffic at 09:23 UTC as Worker `264a7868-f4c7-4970-8566-029f7d7dbff2` with legacy writes. Preserve this reader for rollback. [Release evidence](release-evidence/release-1.0.12-2026-12-26.md) includes the isolated restore and quarantine.
-- **1.0.13** · The [writer release](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13) uses the same Worker code with the `v1` write variable. Its attached verification record identifies the tested commit, production version, traffic and checks after activation.
-- **Providers and recipients** · Read-only availability returned 200 twice on the reader. No calendar writes, real invitations, sign-in emails or inbox tests were performed.
+- **1.0.13 local** · `npm run check:offline` passed with all 301 Worker tests. The local Wrangler login still lacks Workers AI permission. Trusted CI used the dedicated Workers AI credential.
+- **1.0.13 CI** · [PR 56](https://github.com/aindaco1/scheduler/pull/56) passed [PR checks](https://github.com/aindaco1/scheduler/actions/runs/51928030651), [trusted branch CI](https://github.com/aindaco1/scheduler/actions/runs/51927999749) and [trusted main CI](https://github.com/aindaco1/scheduler/actions/runs/51928305989). Both live Jev checks evaluated 100 questions with zero blocking findings.
+- **1.0.13 deployment** · Commit `14dad15f5e5ce91ee7f9b8f26b5b94af03023e0f` reached 100% of traffic at 09:32 UTC as Worker `537c7a0d-42c8-4aa1-ab8f-83587302d66e`. Record-bound writes are enabled. The existing key and namespace were retained. All 17 route checks passed and all 16 asset hashes matched. See the [writer verification record](release-evidence/release-1.0.13-2026-12-26.md).
+- **Providers and recipients** · Read-only availability returned HTTP 200 twice on each version. No calendar writes, real invitations, sign-in emails or inbox tests were performed.
 
 ### December 26 — local implementation before CI
 
