@@ -400,6 +400,16 @@ export async function main(args = process.argv.slice(2)) {
       2,
     ),
   );
+  // One manual research run on this branch, independent of the required gate.
+  if (
+    fullCheck &&
+    !dryRun &&
+    report.complete &&
+    !report.error &&
+    process.env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    process.env.GITHUB_REF === "refs/heads/codex/scheduler-jev-stability"
+  )
+    await import("./jev-held-out.mjs");
   return exitCode(report, corpus, dryRun, approvals);
 }
 
