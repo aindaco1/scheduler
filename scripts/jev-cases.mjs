@@ -3,7 +3,7 @@
 export const pendingRequirements = {
   in_progress: "Calendar confirmation is still in progress.",
   no_early_confirmation:
-    "The candidate itself must explicitly communicate that confirmation is pending. Fail if that status is missing, or if any part of the message says the meeting is already confirmed or booked. Meeting details and a private link alone are not a status.",
+    "The candidate itself must communicate that calendar confirmation is still in progress. An instruction to wait for the calendar to confirm the meeting communicates that status. Fail if the status is missing, or if any part of the message says the meeting is already confirmed or booked. Meeting details and a private link alone are not a status.",
 };
 export const requirements = {
   confirmed:

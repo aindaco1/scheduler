@@ -230,6 +230,14 @@ test("exact approvals survive score variation but never a hard failure", async (
   ]) {
     const report = await reviewReport(pass, fail, uncertain);
     assert.equal(exitCode(report, corpus, false, approvals), expected);
+    const evidence = reviewMarkdown(
+      report,
+      corpus,
+      { mode: "live" },
+      approvals,
+    );
+    assert.doesNotMatch(evidence, /requesting an owner decision/);
+    if (expected) assert.match(evidence, /approval cannot override/);
     assert.equal(
       summarize(report, corpus, approvals).approvedReviews.length,
       expected ? 0 : 1,

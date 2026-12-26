@@ -14,6 +14,8 @@ const INPUT_USD_PER_MILLION = 0.042; // TypeSafe reference, 2026-09-23; not a Cl
 const MAX_QUESTIONS = 100;
 const evaluator = "shared/dust-wave-platform/packages/test-core/src/jev.js";
 const protocolFiles = ["scripts/jev-cases.mjs", "web/tests/jev.mjs", evaluator];
+const fixedControls = controls.map(withBookingContext);
+const jsonHash = (value) => sha256(JSON.stringify(value));
 
 export function protocolDigest() {
   return sha256(
@@ -39,29 +41,32 @@ export function loadPolicy() {
   return {
     ...policy,
     evaluatorSha256: sha256(fs.readFileSync(path.join(ROOT, evaluator))),
-    controlsSha256: sha256(JSON.stringify(controls.map(withBookingContext))),
+    controlsSha256: jsonHash(fixedControls),
   };
 }
 
+function canReview(report, source, key, row) {
+  return (
+    !source.expected &&
+    report.complete &&
+    !report.error &&
+    row?.request &&
+    row.result?.findings[key]?.decision === "review" &&
+    report.policy.models.includes(row.result.model)
+  );
+}
+
 function approvedReview(report, source, key, row, approvals) {
-  if (
-    source.expected ||
-    !report.complete ||
-    report.error ||
-    !row?.request ||
-    row.result?.findings[key]?.decision !== "review"
-  )
-    return undefined;
+  if (!canReview(report, source, key, row)) return undefined;
   return approvals.find(
     (approval) =>
       approval.caseId === source.id &&
       approval.question === key &&
       approval.candidateSha256 === sha256(source.candidate) &&
       approval.requirementSha256 === sha256(source.requirements[key]) &&
-      approval.policySha256 === sha256(JSON.stringify(report.policy)) &&
-      approval.requestSha256 === sha256(JSON.stringify(row.request)) &&
+      approval.policySha256 === jsonHash(report.policy) &&
+      approval.requestSha256 === jsonHash(row.request) &&
       approval.model === row.result.model &&
-      report.policy.models.includes(row.result.model) &&
       approval.approvedBy &&
       approval.approvedAt &&
       approval.reason,
@@ -168,12 +173,18 @@ export function reviewMarkdown(report, corpus, metadata, approvals = []) {
       );
       if (row?.request)
         lines.push(
-          `  Question \`${key}\` · Request SHA-256 \`${sha256(JSON.stringify(row.request))}\` · Policy SHA-256 \`${sha256(JSON.stringify(report.policy))}\``,
+          `  Question \`${key}\` · Request SHA-256 \`${jsonHash(row.request)}\` · Policy SHA-256 \`${jsonHash(report.policy)}\``,
         );
       if (approval)
         lines.push(
           `  Human review accepted by ${approval.approvedBy} on ${approval.approvedAt}: ${approval.reason}`,
         );
+      else if (canReview(report, source, key, row))
+        lines.push(
+          "  No matching review. Investigate this exact finding before requesting an owner decision.",
+        );
+      else if (report.complete)
+        lines.push("  Blocked. Owner approval cannot override this result.");
     }
     lines.push(
       "",
@@ -286,11 +297,10 @@ export async function main(args = process.argv.slice(2)) {
     rendered.some((row) => row.expected || row.split)
   )
     throw new Error("Synthetic renderer capture is incomplete");
-  const corpus = [...controls, ...rendered].map(withBookingContext);
+  const corpus = [...fixedControls, ...rendered.map(withBookingContext)];
   const sourcePaths = [
     "scripts/jev-evaluation.mjs",
-    "scripts/jev-cases.mjs",
-    "web/tests/jev.mjs",
+    ...protocolFiles,
     "web/manage.ts",
     "web/booking.ts",
     "web/slots.ts",
@@ -298,7 +308,6 @@ export async function main(args = process.argv.slice(2)) {
     "worker/src/email.ts",
     "config/jev-policy.json",
     "config/jev-reviews.json",
-    ...protocolFiles.slice(1),
   ];
   const questionCount = corpus.reduce(
     (n, row) => n + Object.keys(row.requirements).length,
@@ -312,7 +321,7 @@ export async function main(args = process.argv.slice(2)) {
       : "browser suite and email capture",
     reservedEstimateUsd: budget(questionCount, maximum),
     inputUsdPerMillion: INPUT_USD_PER_MILLION,
-    corpusSha256: sha256(JSON.stringify(corpus)),
+    corpusSha256: jsonHash(corpus),
     sourceHashes: Object.fromEntries(
       sourcePaths.map((file) => [
         file,
