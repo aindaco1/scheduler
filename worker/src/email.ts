@@ -16,13 +16,79 @@ export interface Email {
   text: string;
   html: string;
 }
+
+type Part = Pick<Email, "text" | "html">;
+
 function emailLayout(
-  locale: string,
-  name: string,
+  locale: Booking["locale"],
+  brandName: string | undefined,
   title: string,
-  body: string,
-) {
-  return `<!doctype html><html lang="${locale}"><body style="margin:0;background:#f5f5f2;color:#252930;font-family:Arial,sans-serif"><main style="max-width:560px;margin:32px auto;padding:32px;background:white;border:1px solid #d2d7df;border-radius:12px;overflow-wrap:anywhere"><p>${escape(name)}</p><h1 style="font-size:26px">${escape(title)}</h1>${body}</main></body></html>`;
+  preview: string,
+  parts: Part[],
+): Part {
+  const name = brandName?.trim();
+  const brand = name && name.toLowerCase() !== "scheduler" ? name : "";
+  const identity = brand ? brand + " · Scheduler" : "Scheduler";
+  return {
+    text: [identity, title, ...parts.map((part) => part.text)]
+      .filter(Boolean)
+      .join("\n\n"),
+    html: `<!doctype html><html lang="${locale}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>${escape(title)}</title>
+<style>
+@media (prefers-color-scheme:dark){
+  body{background:#111!important}
+  main{background:#1c1c1c!important;color:#f7f4ee!important;border-color:#45473f!important}
+  .identity{border-color:#45473f!important}
+  .action{background:#f7f4ee!important;color:#101215!important}
+}
+</style></head>
+<body style="margin:0;padding:24px 12px;background:#f5f5f2">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escape(preview)}</div>
+<main style="display:block;max-width:512px;margin:auto;padding:24px;background:#fff;color:#252930;border:1px solid #d2d7df;border-radius:12px;overflow-wrap:anywhere;word-break:break-word;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
+<div class="identity" style="padding-bottom:14px;border-bottom:1px solid #d2d7df">${brand ? `<strong style="font-size:20px">${escape(brand)}</strong> · ` : ""}Scheduler</div>
+<h1 style="margin:18px 0 10px;font-size:26px;line-height:1.2">${escape(title)}</h1>
+${parts.map((part) => part.html).join("\n")}
+</main></body></html>`,
+  };
+}
+
+function paragraph(text: string, lang?: Booking["locale"]): Part {
+  return {
+    text,
+    html: text
+      ? `<p${lang ? ` lang="${lang}"` : ""} style="margin:10px 0 0">${escape(text).replace(/\r\n?|\n/g, "<br>")}</p>`
+      : "",
+  };
+}
+
+function section(label: string, value: string): Part {
+  if (!value) return paragraph("");
+  return {
+    text: `${label}:\n${value}`,
+    html: `<h2 style="margin:18px 0 0;font-size:18px">${escape(label)}</h2>${paragraph(value).html}`,
+  };
+}
+
+function action(label: string, url: string, spanishLabel?: string): Part {
+  return {
+    text: `${label}${spanishLabel ? ` / ${spanishLabel}` : ""}:\n${url}`,
+    html: `<p style="margin:20px 0 0"><a class="action" href="${escape(url)}" style="display:inline-block;background:#101215;color:white;font-weight:600;padding:12px 18px;border-radius:8px;text-decoration:none">${escape(label)}${spanishLabel ? ` / <span lang="es">${escape(spanishLabel)}</span>` : ""}</a></p>`,
+  };
+}
+
+function meeting(booking: Booking, zone: string): Part {
+  const date = meetingDate(booking.start, zone, booking.locale);
+  const duration = (booking.end - booking.start) / 60_000;
+  return {
+    text: `${booking.typeName}\n${date} (${zone}) · ${duration} min`,
+    html: `<h2 style="margin:18px 0 4px;font-size:18px">${escape(booking.typeName)}</h2><div>${escape(date)}<br>${escape(zone)} · ${duration} min</div>`,
+  };
+}
+
+function destination(booking: Booking): Part {
+  return paragraph(booking.joinUrl || booking.location);
 }
 
 export function adminBookingEmail(
@@ -35,35 +101,28 @@ export function adminBookingEmail(
   const title = es ? "Nueva reserva confirmada" : "New booking confirmed";
   const guest = es ? "Invitado" : "Guest";
   const emailLabel = es ? "Correo electrónico" : "Email";
-  const noteLabel = es ? "Mensaje del invitado" : "Guest note";
-  const dashboardLabel = es ? "Abrir panel" : "Open dashboard";
   const dashboard = origin + (es ? "/es" : "") + "/admin/";
-  const date = meetingDate(booking.start, settings.timezone, booking.locale);
-  const duration = (booking.end - booking.start) / 60_000;
-  const where = booking.joinUrl || booking.location;
-  const note = booking.topic.trim();
   return {
     to: adminEmail,
     reply_to: booking.email,
     subject: title + " · " + settings.name,
-    text: [
-      title,
-      `${guest}: ${booking.name}`,
-      `${emailLabel}: ${booking.email}`,
-      booking.typeName,
-      `${date} (${settings.timezone})`,
-      `${duration} min`,
-      where,
-      note ? `${noteLabel}:\n${note}` : "",
-      `${dashboardLabel}: ${dashboard}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-    html: emailLayout(
+    ...emailLayout(
       booking.locale,
-      settings.name,
+      settings.brand.name,
       title,
-      `<p>${guest}: ${escape(booking.name)}<br>${emailLabel}: ${escape(booking.email)}</p><h2 style="font-size:19px">${escape(booking.typeName)}</h2><p>${escape(date)}<br>${escape(settings.timezone)}</p><p>${duration} min</p><p>${escape(where)}</p>${note ? `<h2 style="font-size:19px">${noteLabel}</h2><p style="overflow-wrap:anywhere">${escape(note).replace(/\r\n?|\n/g, "<br>")}</p>` : ""}<p><a href="${escape(dashboard)}" style="display:inline-block;background:#101215;color:white;padding:14px 20px;border-radius:8px">${dashboardLabel}</a></p>`,
+      es
+        ? "Consulta los detalles en el panel."
+        : "See the booking details in your dashboard.",
+      [
+        paragraph(`${guest}: ${booking.name}\n${emailLabel}: ${booking.email}`),
+        meeting(booking, settings.timezone),
+        destination(booking),
+        section(
+          es ? "Mensaje del invitado" : "Guest note",
+          booking.topic.trim(),
+        ),
+        action(es ? "Abrir panel" : "Open dashboard", dashboard),
+      ],
     ),
   };
 }
@@ -86,69 +145,71 @@ export function bookingEmail(
       : "Your meeting has been rescheduled",
     reminder: es ? "Recordatorio de tu reunión" : "Your meeting reminder",
   };
-  const date = meetingDate(booking.start, booking.timezone, booking.locale);
-  const where = kind === "cancelled" ? "" : booking.joinUrl || booking.location;
-  const manage =
-    origin +
-    (es ? "/es" : "") +
-    "/manage/#id=" +
-    booking.id +
-    "&token=" +
-    encodeURIComponent(token);
-  const policy =
-    kind === "cancelled"
-      ? es
-        ? "Esta reserva está cancelada. No tienes que hacer nada más."
-        : "This booking is cancelled. No further action is needed."
-      : changePolicy(settings.cancelHours, booking.locale);
+  const cancelled = kind === "cancelled";
   const context = es
     ? `Información de tu reserva con ${settings.name} en ${new URL(origin).hostname}.`
     : `Details for your booking with ${settings.name} at ${new URL(origin).hostname}.`;
-  const message =
-    kind === "cancelled" || kind === "rescheduled"
-      ? booking.changeMessage?.trim() || ""
-      : "";
-  const messageHeading = es
-    ? `Mensaje de ${settings.name}`
-    : `Message from ${settings.name}`;
-  const messageHtml = message
-    ? `<h2 style="font-size:19px">${escape(messageHeading)}</h2><p style="overflow-wrap:anywhere">${escape(message).replace(/\r\n?|\n/g, "<br>")}</p>`
-    : "";
-  const instructions =
-    kind !== "cancelled" ? booking.locationInstructions?.trim() || "" : "";
-  const instructionsHtml = instructions
-    ? `<h2 style="font-size:19px">${arrivalHeading(booking.locale)}</h2><p style="overflow-wrap:anywhere">${escape(instructions).replace(/\r\n?|\n/g, "<br>")}</p>`
-    : "";
-  const text = [
-    titles[kind],
-    context,
-    message ? `${messageHeading}:\n${message}` : "",
-    `${booking.typeName} · ${settings.name}`,
-    `${date} (${booking.timezone})`,
-    `${(booking.end - booking.start) / 60_000} min`,
-    where,
-    instructions ? `${arrivalHeading(booking.locale)}:\n${instructions}` : "",
-    kind === "cancelled"
-      ? ""
-      : `${es ? "Gestionar reunión" : "Manage booking"}: ${manage}`,
-    policy,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  const html = emailLayout(
-    booking.locale,
-    settings.name,
-    titles[kind],
-    `<p>${escape(context)}</p>${messageHtml}<h2 style="font-size:19px">${escape(booking.typeName)}</h2><p>${escape(date)}<br>${escape(booking.timezone)}</p><p>${(booking.end - booking.start) / 60_000} min</p><p>${escape(where)}</p>${instructionsHtml}${kind === "cancelled" ? "" : `<p><a href="${escape(manage)}" style="display:inline-block;background:#101215;color:white;padding:14px 20px;border-radius:8px">${es ? "Gestionar reunión" : "Manage booking"}</a></p>`}<p>${escape(policy)}</p>`,
-  );
+  const parts = [paragraph(context), meeting(booking, booking.timezone)];
+  if (!cancelled)
+    parts.push(
+      destination(booking),
+      section(
+        arrivalHeading(booking.locale),
+        booking.locationInstructions?.trim() || "",
+      ),
+    );
+  if (cancelled || kind === "rescheduled")
+    parts.push(
+      section(
+        (es ? "Mensaje de " : "Message from ") + settings.name,
+        booking.changeMessage?.trim() || "",
+      ),
+    );
+  if (cancelled) {
+    parts.push(
+      paragraph(
+        es
+          ? "Esta reserva está cancelada. No tienes que hacer nada más."
+          : "This booking is cancelled. No further action is needed.",
+      ),
+    );
+  } else {
+    const manage =
+      origin +
+      (es ? "/es" : "") +
+      "/manage/#id=" +
+      booking.id +
+      "&token=" +
+      encodeURIComponent(token);
+    parts.push(
+      action(es ? "Gestionar reunión" : "Manage booking", manage),
+      paragraph(changePolicy(settings.cancelHours, booking.locale)),
+    );
+  }
   return {
     to: booking.email,
     subject: titles[kind] + " · " + settings.name,
-    text,
-    html,
+    ...emailLayout(
+      booking.locale,
+      settings.brand.name,
+      titles[kind],
+      cancelled
+        ? es
+          ? "No tienes que hacer nada más."
+          : "No further action is needed."
+        : es
+          ? "Consulta la hora y los detalles de tu reunión."
+          : "Check your meeting time and details.",
+      parts,
+    ),
   };
 }
-export function loginEmail(email: string, url: string): Email {
+
+export function loginEmail(
+  email: string,
+  url: string,
+  brandName?: string,
+): Email {
   const en =
     "This link expires in 15 minutes and can be used once. If you didn’t request it, ignore this email.";
   const es =
@@ -156,10 +217,20 @@ export function loginEmail(email: string, url: string): Email {
   return {
     to: email,
     subject: "Sign in to Scheduler · Iniciar sesión",
-    text: `Sign in / Iniciar sesión:\n${url}\n\n${en}\n\n${es}`,
-    html: `<p><a href="${escape(url)}">Sign in to Scheduler / Iniciar sesión</a></p><p lang="en">${en}</p><p lang="es">${es}</p>`,
+    ...emailLayout(
+      "en",
+      brandName,
+      "Sign in to Scheduler",
+      "One-time link · Enlace de un solo uso",
+      [
+        paragraph(en),
+        paragraph(es, "es"),
+        action("Sign in", url, "Iniciar sesión"),
+      ],
+    ),
   };
 }
+
 export async function sendEmail(
   email: Email,
   key: string,

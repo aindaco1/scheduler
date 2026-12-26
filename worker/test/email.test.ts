@@ -27,6 +27,44 @@ const booking: Booking = {
 };
 const settings = defaultSettings();
 
+it.each(["", " Scheduler ", "Studio <A> & B"])(
+  "uses the saved brand safely across all mail with branding %j",
+  (name) => {
+    const branded = {
+      ...settings,
+      brand: {
+        ...settings.brand,
+        name,
+        logoUrl: "https://image.example/logo.png",
+      },
+    };
+    const origin = "https://scheduler.example";
+    const mails = [
+      ...(["confirmed", "rescheduled", "cancelled", "reminder"] as const).map(
+        (kind) => bookingEmail(booking, branded, origin, "fixture", kind),
+      ),
+      adminBookingEmail(booking, branded, origin, "owner@example.test"),
+      loginEmail("owner@example.test", origin + "/admin/#login=fixture", name),
+    ];
+    for (const { html, text } of mails) {
+      expect(text.split("\n")[0]).toBe(
+        name.startsWith("Studio") ? "Studio <A> & B · Scheduler" : "Scheduler",
+      );
+      expect(html).toContain(
+        name.startsWith("Studio") ? "Studio &lt;A&gt; &amp; B" : "Scheduler",
+      );
+      expect(html).not.toMatch(
+        /<A>|Scheduler · Scheduler|image\.example|<img|@import|url\(/i,
+      );
+      expect(html).toContain("prefers-color-scheme:dark");
+      expect(html).toContain('name="viewport"');
+      expect(html.split("<main")[0]).not.toMatch(
+        /guest@|fixture|login=|token=|<A>/,
+      );
+    }
+  },
+);
+
 it("includes both sign-in limits and the unexpected request guidance in both parts", () => {
   const url = "https://scheduler.example/admin/#login=fixture";
   const mail = loginEmail("owner@example.test", url);

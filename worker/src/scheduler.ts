@@ -1206,6 +1206,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       loginEmail(
         this.env.ADMIN_EMAIL,
         this.env.PUBLIC_ORIGIN + "/admin/#login=" + token,
+        this.getSettings().settings.brand.name,
       ),
       this.env,
       `mail:${id}`,
