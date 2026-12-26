@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stop uncertain mail retries at the shared 23-hour cutoff and hold inconsistent attempt history for review. Recheck the window immediately before delivery.
+- Use the saved text brand and a single accessible light and dark email layout for guest, owner and sign-in messages. Keep the one-use sign-in terms in both languages and formats. Clarify zero-hour and one-hour deadlines.
+- Link directly to supported Google Meet and Zoom rooms in active meeting mail. Omit the old destination from cancellation notices and explain where the guest note appears before booking.
+
 - Clarify Jev checks for pending confirmations and rescheduled meetings in both languages. Match owner reviews to the full request and grading policy so unrelated edits do not prompt repeat approvals.
 - Remove lingering outlines after clicking or tapping dropdowns in booking, rescheduling and the dashboard. Keep keyboard focus in place and show the outline for keyboard navigation and high contrast.
 - Show upcoming meetings first and collapse read-only history. Settings → Bookings view defaults to seven days with a 30-day option. Cancelled meetings keep their separate timer. The server rejects new owner changes once a meeting has ended.
