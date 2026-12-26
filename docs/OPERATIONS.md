@@ -14,7 +14,7 @@ Clone with `--recurse-submodules`, then run `npm ci`, `bundle install` and `npx 
 
 The production configuration binds `scheduler.dustwave.xyz` as a Worker custom domain. The primary page is `/alonso`, with Spanish at `/es/alonso`. Only this Worker/domain is modified. `workers.dev` and preview URLs are disabled to keep the configured same-origin and Turnstile rules consistent.
 
-Run `npm run check`, then `npx wrangler deploy`. Provision secrets with `npx wrangler secret put NAME`, or `npx wrangler secret bulk` from a private, ignored JSON file. Never put secrets in Wrangler vars, GitHub source, public build output, screenshots, or test fixtures. Do not replace `ENCRYPTION_KEY` without decrypting and re-encrypting stored credentials and queued emails first. Ordinary code redeploys preserve the Durable Object and its alarm queue.
+For an existing installation, confirm the [encrypted record upgrade path](#encrypted-record-upgrades), run the [release checks](#local-cleanup-and-releases) and deploy the tested revision with `npx wrangler deploy`. For a new installation, follow [first deployment](FORKING.md#4-deploy-configure-and-verify). Provision secrets with `npx wrangler secret put NAME`, or `npx wrangler secret bulk` from a private, ignored JSON file. Never put secrets in Wrangler vars, GitHub source, public build output, screenshots, or test fixtures. Do not replace `ENCRYPTION_KEY` without decrypting and re-encrypting stored credentials and queued emails first. Ordinary code redeploys preserve the Durable Object and its alarm queue.
 
 Required bootstrap secrets: `SESSION_SECRET`, `ENCRYPTION_KEY`, `ADMIN_EMAIL`, `RESEND_API_KEY`, `EMAIL_FROM`, `TURNSTILE_SECRET_KEY`. Google additionally requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before connection or booking is possible. The paused site and owner dashboard can be deployed before Google credentials are available. Zoom additionally uses `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` when a Zoom type is enabled. `TURNSTILE_SITE_KEY` is public and belongs in Wrangler vars.
 
@@ -37,7 +37,17 @@ After three new links in 15 minutes, additional requests across networks return 
 
 Use **Settings → Other → Sign out everywhere** after losing a device. Confirming signs out this browser too. Unused links and pending OAuth authorizations expire immediately. Connected calendars, bookings and their mail jobs remain in place. Revoke compromised provider credentials at the provider as well.
 
-**Settings → Calendar connections** describes the saved schedule. A configured page may be intentionally paused. After a save, use **Verify connections** to refresh the checklist. The displayed time is the last successful conflict read for those calendar dependencies. A cached listing does not advance it. A later failure still closes availability. A successful read does not establish Zoom access or mail delivery. Review any held messages in [Resend delivery history](#email-delivery-and-held-failures) before a manual resend. The count stops at 100+.
+**Settings → Calendar connections** describes the saved schedule. Save edits before checking it.
+
+| Indicator | What to do |
+| --- | --- |
+| Setup needed | Review the missing items, including weekly hours, active meeting types and required calendars. |
+| Bookings paused | Leave the switch off if you only want to manage existing bookings. [Reopen the page](#pausing-new-bookings) when ready. |
+| Check saved settings | Select **Verify connections** to check the current calendar configuration. |
+| Configured | Review the time of the last successful conflict check. Cached results do not advance it. A later failure closes availability. |
+| Held email | Check [Resend delivery history](#email-delivery-and-held-failures) before any manual resend. The count stops at 100+. |
+
+The timestamp records a successful calendar read. Check Zoom access and mail delivery separately.
 
 ### Zoom reconnection and app replacement
 
@@ -84,6 +94,10 @@ To move an existing meeting, open **Bookings → Reschedule → Choose an availa
 The public booking and guest rescheduling pickers show seven dates with available slots per page, starting after minimum notice. Fully unavailable dates are skipped, including weekends, blackouts and fully booked days. Next shows the next seven available dates; the final page may contain fewer. Dates use the visitor's selected time zone, every slot on one date stays on that page, and the label names the first and last displayed dates. The configured booking horizon remains measured from the visit time, not from the first available date. If minimum notice reaches the horizon, the picker shows no availability without making a date-range request.
 
 The shared picker scans consecutive ranges of seven local dates using the existing availability endpoint, stopping after finding one date beyond the page or reaching the horizon. That lookahead determines whether Next is enabled; each request stays within the eight-elapsed-day API maximum across daylight-saving transitions. Sparse schedules can require multiple reads, bounded by the configured horizon. It does not retain a second availability cache. Changing location refreshes from the current page's starting date, and changing time zone interprets that date in the new zone; returning to an earlier page rereads availability. Provider failures fail the entire page, including lookahead, rather than silently skipping dates. The usual single automatic retry, cancellation, stale-response protection and private rescheduling authorization apply to every scan.
+
+Daily limits count distinct bookings by their start date in the schedule time zone. Midnight to the next local midnight can span 23, 24 or 25 hours. A pending move protects both times, counting the booking only once on each affected date. External busy events block their intervals without consuming the daily limit. A limit of zero disables the cap.
+
+When local time repeats, match the UTC offset in the picker and review before confirming. A guest who changes the display zone can also check the saved booking zone used in email. Calendar invitations remain the provider’s responsibility.
 
 Slots use the same rules for listing, booking, and rescheduling. Weekly hours use the owner's IANA timezone; minimum notice and cancellation cutoff use elapsed hours. Overnight periods can be represented as two periods meeting at midnight. Weekly From and Until controls use time pickers. Their display follows the browser locale; English uses a 12-hour clock where supported. A midnight Until value means the end of the selected day and is stored as `24:00`, preserving full-day and late-night ranges. Adjacent scheduler bookings require the greater of their two gaps; an external event receives the candidate meeting's gap. Calendar reads include recurring/all-day events. Busy events block time; Free/transparent events do not, including all-day Family events. An owner who needs extra time blocked can add a blackout. Incomplete or malformed provider responses fail closed.
 
@@ -168,9 +182,9 @@ Disconnect removes local provider credentials and pauses bookings; revoke compro
 
 Version 1.0.12 is the compatible rollback target for 1.0.13. The upstream 1.0.13 configuration enables bound writes. On an existing installation, preserve your own settings and complete steps 1 and 2 before adopting that variable.
 
-1. Preserve the existing `ENCRYPTION_KEY` and namespace. Deploy the dual reader with `ENCRYPTION_WRITE_VERSION` absent or set to `legacy`. Keep this build as a rollback target. The first release still writes the original base64 format.
+1. Preserve the existing `ENCRYPTION_KEY` and namespace. Deploy the dual reader with `ENCRYPTION_WRITE_VERSION` absent or set to `legacy`. Keep this build as a rollback target. Version 1.0.12 writes the original base64 format by default.
 2. Verify mixed records and quarantine with the isolated drill in [Backup and recovery](#backup-and-recovery). The local fixture restores SQL only. Verify the real bookmark, KV and alarm lifecycle in the separate disposable namespace before activation. Confirm every running reader and rollback target accepts both formats.
-3. In a later release set the non-secret Worker variable `ENCRYPTION_WRITE_VERSION` to `v1` in `wrangler.jsonc` under `vars`. New writes use `v1.` followed by base64 of the random IV and AES-GCM ciphertext with its tag. The authenticated context includes the format and exact provider key, booking ID or mail job ID. Read existing ciphertext in place. Refreshes and new writes adopt the selected version, with no bulk rewrite or guest-link change.
+3. In the separate writer deployment (1.0.13 upstream), set the non-secret Worker variable `ENCRYPTION_WRITE_VERSION` to `v1` in `wrangler.jsonc` under `vars`. New writes use `v1.` followed by base64 of the random IV and AES-GCM ciphertext with its tag. The authenticated context includes the format and exact provider key, booking ID or mail job ID. Read existing ciphertext in place. Refreshes and new writes adopt the selected version, with no bulk rewrite or guest-link change.
 4. If a record fails authentication or uses an unknown version, stop and preserve the record, key and original identity. Verify the deployment configuration and restore history. Never retry that record under a different purpose. To stop new versioned writes, restore `legacy` on a dual reader. After the first bound write, a Worker that only reads the original format is unsafe even if new writes have reverted.
 
 ## Live acceptance procedure
@@ -191,7 +205,7 @@ The dashboard preserves unrelated edits if another tab connects a calendar or ch
 
 ## Email delivery and held failures
 
-Worker Core 0.14.0 supplies content-preserving delivery defaults. `EMAIL_REPLY_TO` is optional and falls back to the configured owner `ADMIN_EMAIL` for sign-in and guest booking mail. Admin booking notifications explicitly address replies to the guest. All include `Auto-Submitted: auto-generated`. Replies do not automatically cancel or reschedule a booking; the existing management link owns those actions.
+The pinned Worker Core package supplies content-preserving delivery defaults. `EMAIL_REPLY_TO` is optional and falls back to the configured owner `ADMIN_EMAIL` for sign-in and guest booking mail. Admin booking notifications explicitly address replies to the guest. All include `Auto-Submitted: auto-generated`. Replies do not automatically cancel or reschedule a booking; the existing management link owns those actions.
 
 When a new booking first reaches `confirmed`, Scheduler atomically queues a separate Resend notification to `ADMIN_EMAIL`, the dashboard sign-in address. The email includes the guest's name/email, meeting type, date/time in the owner's configured time zone, duration, location or joining URL and optional guest note. It follows the booking's recorded English/Spanish language and links to the dashboard, which requires the normal owner login; it contains no guest management token. Calendar writes and required joining-detail repairs must succeed before either confirmation is queued. This applies to newly confirmed bookings; deployment does not backfill already confirmed records or add admin cancellation/reschedule/reminder mail.
 
@@ -227,7 +241,7 @@ The initial HTML includes meeting-specific titles/descriptions, Open Graph/X car
 
 Settings is ordered Your booking page, Booking boundaries, Reminders, Automatic blackouts, Calendar connections, then Other. Set default video/in-person gaps under Booking boundaries; override a type's Gap (minutes) in Meeting types. The shared gap policy governs availability and reservations, while existing bookings retain their gap snapshots.
 
-Upload a PNG or JPEG logo under Your booking page. The maximum is 1,000,000 bytes and 2048 pixels per side; 512 × 512 is recommended. A transparent PNG works well across themes. The preview appears after upload; Save changes publishes it. Remove logo returns to the Scheduler icon after saving. Existing HTTPS logos remain usable and visible without re-uploading.
+Upload a PNG or JPEG logo under Your booking page. The maximum is 1,000,000 bytes and 2048 pixels per side; 512 × 512 is recommended. A transparent PNG works well across themes. The dashboard re-encodes the pixels and the Worker [filters file metadata](SECURITY.md#boundaries) before saving the draft. Review the preview, then choose **Save changes** to publish it. Replace a previously uploaded logo deliberately to apply the new filtering. Remove logo returns to the Scheduler icon after saving. Existing HTTPS logos remain usable and visible without re-uploading.
 
 The dashboard decodes a static image, applies its orientation and draws it to a canvas. The preview uses this encoded image. Both the input and encoded file must fit the limits. JPEG encoding can change pixels slightly. The Worker removes container metadata before hashing and storing the draft. If conversion fails, resize or export a simpler image and try again. To remove metadata from an older published image, upload it again and save. Clients may retain previously cached copies for one day.
 
@@ -287,8 +301,13 @@ Worker observability records known availability failures as `{ "event": "availab
 
 ## Local cleanup and releases
 
-Run `npm run clean -- --dry-run` to inspect the fixed generated-output list, then `npm run clean` to remove it. This removes build output, generated manifests, Jekyll/Sass caches, Wrangler temporary packaging, coverage, browser reports and local Jev evidence. Record release findings before cleanup; CI retains uploaded evidence for 14 days. It retains `node_modules`, Ruby dependencies, `.dev.vars`, all source/fixtures, pinned submodules and `.wrangler/state`. Do not use a blanket `git clean -fdx`, which also removes secrets and development state. Scratch provisioning exports and old operational logs should be reviewed separately and moved to a private recoverable archive if they are no longer needed.
+After verifying the deployment, record the results before deleting local evidence. CI retains uploaded evidence for 14 days.
 
-Update the package and lockfile versions, README, fork guide and changelog. Run `npm run audit:dependencies` and `npm run check`. Wait for successful trusted CI on the release commit before deploying it to the existing Worker. Verify the deployed version, public routes, asset hashes and read-only availability, then tag that commit. Record the CI run, source SHA, Worker version and verification limits in [STATUS](STATUS.md) and the dated release evidence.
+1. Inspect `npm run clean -- --dry-run`. Run `npm run clean` to remove the [fixed list of outputs](../scripts/clean.mjs), including generated manifests, bundles, site files, caches, temporary packaging, browser reports and local Jev evidence.
+2. Preserve `node_modules`, Ruby dependencies, local credentials, fixtures, the pinned submodules and `.wrangler/state`. `npm run dev` rebuilds the site. Avoid `git clean -fdx` because it can erase secrets and development state.
+3. Review additional scratch files separately. Keep private recovery material out of Git and public archives. Remove disposable clones only after checking the published archive and checksum.
+4. Before pruning a branch, verify that its exact tip is in `main` and it has no open PR or active worktree. Retain release tags and the compatible rollback build.
+
+Update the package and lockfile versions, README, fork guide and changelog. Run `npm run audit:dependencies` and complete `npm run check`. If the local deployment login lacks Workers AI access, run `npm run check:offline` locally and use the [trusted workflow](QUALITY.md#credentials-spending-and-ci) for the full check. Wait for successful trusted CI on the release commit before deploying it to the existing Worker. Verify the deployed version, public routes, asset hashes and read-only availability, then tag that commit. Record the CI run, source SHA, Worker version and verification limits in [STATUS](STATUS.md) and the dated release evidence.
 
 Attach a complete checkout to the GitHub release. Start from a clean shallow recursive clone of the public tag, include the two pinned submodules and their portable Git metadata, and exclude local configuration files with credentials, build output and operator state. Extract the archive in a separate directory and check the tag, submodule pins and installation. Publish its SHA-256 alongside the download. GitHub’s automatic source archives omit the submodule contents.

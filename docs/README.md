@@ -16,6 +16,9 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 | Task | Guide |
 | --- | --- |
 | Connect calendars, provision accounts and verify bookings | [Owner setup](OPERATIONS.md#owner-setup), [fork credentials](FORKING.md#3-provision-your-accounts-and-secrets) |
+| Upgrade an existing installation or roll back safely | [Encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades), [release status](STATUS.md) |
+| Limit owner sign-in mail, revoke sessions or read the setup checklist | [Owner access and diagnostics](OPERATIONS.md#owner-access-and-diagnostics) |
+| Move a meeting, choose a repeated time or check the daily cap | [Booking consistency and recovery](OPERATIONS.md#booking-consistency-and-recovery) |
 | Connect your own Zoom account or replace its OAuth app | [Zoom app setup and branding](FORKING.md#zoom-for-your-own-scheduler), [reconnection procedure](OPERATIONS.md#zoom-reconnection-and-app-replacement) |
 | Set hours, gaps, blackouts, reminders and branding | [Product decisions](decisions/phase-1.md), [operating guidance](OPERATIONS.md) |
 | Investigate provider failures and interrupted bookings | [Booking recovery](OPERATIONS.md#booking-consistency-and-recovery), [availability failures](OPERATIONS.md#intermittent-availability-failures) |
@@ -35,9 +38,10 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 
 ## Releases and future work
 
-- The [roadmap](ROADMAP.md) covers the remaining [Punctual rollout](ROADMAP.md#priorities-from-the-punctual-review) and Phase 2 features, including Google Calendar reconciliation.
+- The [roadmap](ROADMAP.md) covers [follow-up checks from the Punctual review](ROADMAP.md#priorities-from-the-punctual-review) and Phase 2 features, including Google Calendar reconciliation.
 - [Changelog](../CHANGELOG.md): completed releases and changes under Unreleased.
 - [Release status](STATUS.md): current deployment and the limits of its verification.
+- [Earlier release checks and investigations](history/release-notes-2026.md) preserve historical deployments, local results and verification limits.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
 - [1.0.13 release](release-evidence/release-1.0.13-2026-12-26.md) records the writer activation, verification and rollback target.
@@ -54,6 +58,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 
 ## Research and decisions
 
+- [Platform reuse migration](platform-reuse-2026-09-14.md) covers the original source candidate and validation limits.
 - [Phase 1 decisions](decisions/phase-1.md): agreed behaviour and editable defaults.
 - [Original scheduler research](research/scheduler-research-and-scope.md): project comparisons and initial scope.
 - The [Punctual comparison](research/punctual.md) reviews scheduling, privacy and owner workflows alongside [local daily-limit and time-label experiments](release-evidence/punctual-review-2026-12-26.md).
@@ -70,5 +75,3 @@ Following Pool's structure, keep detailed maintainer guides here and use the roo
 Roadmap owns prospective work. Changelog records completed changes; Status and `release-evidence/` preserve dated verification. Keep original investigations in `research/` and older narrative records in `history/`. Historical evidence is not a statement that a setting or provider status is still current.
 
 README, LICENSE, AGENTS and CHANGELOG remain at the repository root, as in Pool. Contribution, security and third-party notice guides live only here in `docs/`; there are no duplicate root pointer files. Component READMEs stay beside their code. Preserve links and heading anchors when moving material. These maintainer documents remain excluded from the public Jekyll build.
-
-- [Platform reuse migration](platform-reuse-2026-09-14.md): source candidate, characterization, validation limits and independent rollback.

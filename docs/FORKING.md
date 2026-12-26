@@ -2,6 +2,8 @@
 
 Scheduler is an MIT-licensed, single-owner application. Fork it for your own calendar, domain and branding. It needs one Cloudflare Worker with a SQLite Durable Object and static assets; no separate database server, Redis, hosting service, or paid scheduler account. Cloudflare/provider charges and quotas depend on your accounts.
 
+For an existing installation, start with [local development and upgrades](#local-development-and-upgrades). The setup commands below are for a new owner.
+
 ## 1. Clone and install
 
 Fork this repository on GitHub, then clone **your fork** with its public dependencies:
@@ -60,7 +62,7 @@ Sign in with `npx wrangler login`. For a new Worker, save the secrets below in a
 
 Generate secrets in a password manager and keep a secure backup. Do not copy another installation's secrets. Do not rotate `ENCRYPTION_KEY` without first planning re-encryption of existing state. GitHub repository secrets and Worker runtime secrets are separate stores.
 
-The upstream 1.0.13 configuration selects `ENCRYPTION_WRITE_VERSION` = `v1`. A new installation can start with this setting. For an existing installation upgrading from before 1.0.12, deploy 1.0.12 first with the variable unset or set to `legacy`. Follow [Encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) to activate bound writes with the same key after verifying recovery and rollback.
+The public `ENCRYPTION_WRITE_VERSION` setting selects the record format. New installations can keep the upstream `v1` value. Keep the corresponding `ENCRYPTION_KEY` private. The [upgrade procedure](OPERATIONS.md#encrypted-record-upgrades) covers installations with existing records.
 
 For Google, enable Calendar API and register `https://YOUR-HOST/api/admin/callback/google`. Review OAuth consent/publishing requirements for your audience; the upstream deployment's OAuth approval and credentials do not transfer to a fork. Meet uses the Google connection. For Zoom, follow [the owner-specific setup below](#zoom-for-your-own-scheduler). For iCloud, create your own Apple app-specific password and enter it only in the private dashboard.
 
@@ -156,14 +158,22 @@ Keep that file private and backed up in your password manager. Later code-only d
 
 Open `/admin/`, sign in through the emailed link, connect calendars, and select the calendars that block bookings. Review all meeting types, locations, timezone, weekly hours, blackout dates, notice/gap limits, reminders, and the privacy page. A new installation starts **paused**. Google Calendar is required; disable the default “Require iCloud” setting if you only use Google.
 
-Verify connections and then enable bookings. Use a consenting test recipient to check one booking, its calendar event/invitation, notification, reschedule and cancellation. Automated fixture tests do not verify your credentials or real inbox delivery. Cancel any test bookings when finished.
+In **Settings → Calendar connections**, check the saved hours and meeting types, then select **Verify connections**. A configured page can still be paused. Enable **Your booking page → Active** and save when ready. See [owner access and diagnostics](OPERATIONS.md#owner-access-and-diagnostics) for sign-in limits, stale results and held email. Use a consenting test recipient to check one booking, its calendar event/invitation, notification, reschedule and cancellation. Automated fixture tests do not verify your credentials or real inbox delivery. Cancel any test bookings when finished.
 
 ## Local development and upgrades
 
 Copy `.dev.vars.example` to ignored `.dev.vars`, set separate local credentials and random secrets, then run `npm run dev` at `http://localhost:8787`. It is a real local Worker with isolated local storage, not a fake login bypass. Local OAuth needs registered localhost callbacks. The example Turnstile test keys work only on localhost and are rejected on production origins. Use `npm run build`, not bare `jekyll build`, because the app build generates routes and asset manifests.
 
-[Scheduler v1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) is the first version that reads both encrypted record formats. Install this version with legacy writes before enabling bound writes. Keep a compatible reader available for rollback. Existing installations can upgrade with their current database and provider connections. The [1.0.13 release](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13) enables bound writes. Its attached `scheduler-1.0.13.tar.gz` contains a shallow Git checkout of the tag and both pinned submodules. Verify its SHA-256 against the release digest, extract it and run the dependency installation commands in section 1. Fork maintainers can continue using their own recursive checkout. Use `npm run clean -- --dry-run` to inspect generated output and `npm run clean` to remove it while preserving dependencies, secrets and `.wrangler/state`.
+### Choose the right upgrade path
 
-Commit your public configuration. To adopt upstream fixes, add an upstream remote and merge/rebase deliberately, preserving your Wrangler configuration and secrets. Run `git submodule update --init --recursive`, `npm ci`, `bundle install`, `npx playwright install chromium` and `npm run check` before deploying the upgrade. Ordinary code deployments preserve SQLite state and queued work. Do not reapply a new namespace migration or delete the Durable Object to perform an upgrade.
+| Current installation | Next step |
+| --- | --- |
+| Earlier than 1.0.12 | Deploy [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) with legacy writes first. Preserve your identity, namespace and encryption key. |
+| Compatible reader with legacy writes | Verify mixed-format recovery and quarantine using the [isolated drill](OPERATIONS.md#encrypted-record-upgrades) before enabling `v1` writes. |
+| Already writing `v1` | Keep the same key and namespace. Every rollback build must read both formats, including after switching writes back to `legacy`. |
+
+The [1.0.13 release](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13) includes a complete checkout with both pinned submodules. Download `scheduler-1.0.13.tar.gz` and its `.sha256` file together. Run `shasum -a 256 -c scheduler-1.0.13.tar.gz.sha256` before extracting, then install dependencies as in section 1. Fork maintainers can continue using their recursive checkout. See [local cleanup](OPERATIONS.md#local-cleanup-and-releases) for removing generated files safely.
+
+Commit your public configuration. To adopt upstream fixes, add an upstream remote and merge/rebase deliberately, preserving your Wrangler configuration and secrets. Run `git submodule update --init --recursive`, `npm ci`, `bundle install`, `npx playwright install chromium`, `npm run audit:dependencies` and `npm run check` before deploying the upgrade. Ordinary code deployments preserve SQLite state and queued work. Do not reapply a new namespace migration or delete the Durable Object to perform an upgrade.
 
 Enable GitHub Actions and private vulnerability reporting on your fork, then update the reporting URL in [the security policy](SECURITY.md). Check runs on PRs, main pushes and a weekly schedule; Dependabot proposes dependency/action updates. Scheduled workflows in forks may need explicit activation. The live Jev step on trusted main runs needs its own scoped Workers AI secret as described in [Quality](QUALITY.md#required-jev-development-check); PR checks remain offline. No deployment credential is stored in GitHub and no workflow deploys automatically.

@@ -6,7 +6,13 @@ shared availability picker. Guest moves use the private link and owner moves
 use the authenticated range route. Both submit the original ISO instant and
 reuse a request ID for an unchanged retry. `common.ts` shares repeated-hour
 formatting with [mail](../worker/src/time-label.ts) and owns escaped HTML,
-branding, appearances, Turnstile, and the shared API client adapter.
+branding, appearance, Turnstile and the shared API client adapter.
+
+The owner picker uses the saved schedule zone. Manual entry also uses that zone
+even if the device is elsewhere. Choose a repeated hour by offset in the picker.
+A new time or message starts a new move request. Calendar diagnostics use saved
+settings and report stale results separately from a paused page. See the
+[owner endpoints](../docs/API.md#owner-booking-changes) for the server contract.
 
 The browser uses the server's availability and booking decisions. It never
 creates calendar events directly. Management credentials remain in the URL
@@ -33,7 +39,8 @@ The browser test serves `_site` locally and intercepts every API and Turnstile
 request. It exercises public booking, in-person location selection, rescheduling,
 the change cutoff, terminal failure recovery, language navigation retaining the
 selected meeting/time, admin optimistic settings saves, and the iCloud credential
-form. It runs axe WCAG scans across the main flows, English/Spanish, light/dark,
+form. Coverage includes owner moves in the Spanish mobile picker, repeated times,
+the sign-out confirmation, connection diagnostics and logo uploads. It runs axe scans across the main flows, English/Spanish, light/dark,
 desktop/mobile, checks narrow-screen overflow, and checks that private guest
 details do not enter localStorage. Fixture screenshots are written under
 `work/frontend/` for visual inspection.
