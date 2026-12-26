@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { evaluateJevCases } from "@dustwave/test-core/jev";
-import { controls, withBookingContext } from "./jev-cases.mjs";
+import {
+  controls,
+  pendingRequirements,
+  requirements,
+  withBookingContext,
+} from "./jev-cases.mjs";
 import {
   budget,
   exitCode,
@@ -154,6 +159,27 @@ test("fixed controls are bound to the reviewed protocol; limits reject excessive
 });
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
+test("fixture context is independent of the verdict and preserves full copy", () => {
+  for (const rules of [
+    pendingRequirements,
+    { meaning: requirements.rescheduled },
+  ]) {
+    const source = {
+      id: "fixture",
+      candidate: "Complete message",
+      requirements: rules,
+    };
+    const { reference } = withBookingContext(source);
+    assert.ok(reference);
+    for (const expected of ["pass", "fail"]) {
+      const control = { ...source, candidate: "A different message", expected };
+      assert.deepEqual(withBookingContext(control), { ...control, reference });
+    }
+  }
+  const reservation = { requirements: { meaning: requirements.reschedule } };
+  assert.deepEqual(withBookingContext(reservation), reservation);
+});
+
 test("source edits require a new source pin, independent of review identity", () => {
   const config = JSON.parse(readFileSync("config/jev-policy.json", "utf8"));
   assert.equal(config.protocolSha256, protocolDigest());

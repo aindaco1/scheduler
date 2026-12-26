@@ -70,6 +70,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Proton and Protoxide](research/proton-integration-notes.md): feasibility research for a direct integration.
 - [Location hours](research/location-hours.md): dated sources for the owner's initial venues.
 - [Zoom joining investigation](research/zoom-start-investigation-2026-10-02.md): unresolved host/guest admission report, preview observation and provider-setting limitations.
+- [Jev score variation](research/jev-stability-2026-12-26.md) compares identical requests, the pending and rescheduling checks and the scope of owner decisions.
 - [Jev rescheduling email investigation](research/jev-rescheduled-email-2026-10-13.md): identical Spanish email inputs with differing judge scores and unchanged gate policy.
 
 ## Documentation ownership
