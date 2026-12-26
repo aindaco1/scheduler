@@ -10,6 +10,13 @@ Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) i
 
 ## Release verification
 
+### December 26 — dropdown focus
+
+- **Local** · Both dependency audits and `npm run check:offline` passed, including 307 Worker tests, 40 admin and 84 public responsive checks. Separate Playwright runs covered pointer and keyboard transitions in Chromium, Firefox and WebKit with synthetic booking, guest rescheduling and dashboard data. Chromium also covered forced colors and increased contrast.
+- **CI** · [Branch check results](https://github.com/aindaco1/scheduler/actions/workflows/check.yml?query=branch%3Acodex%2Fscheduler-picker-focus) include the trusted workflow for live Jev.
+- **Deployment** · Local Wrangler dry run only.
+- **Providers and recipients** · No live bookings, invitations or emails were sent.
+
 ### December 26 — owner dashboard
 
 - **Local** · Both dependency audits and `npm run check:offline` passed with 307 Worker tests, 40 admin and 84 public responsive checks. Coverage includes the seven-day default, 30-day option, split hours and read-only past meetings.
