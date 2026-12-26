@@ -280,6 +280,28 @@ export function initShell() {
   syncLanguageLink();
   // Tokens remain in the fragment, and never enter external requests or storage.
   window.addEventListener("hashchange", syncLanguageLink);
+
+  // Native selects can match :focus-visible after a pointer choice. Keep focus
+  // and the Tab order, including when a time-zone change replaces the select.
+  const root = document.documentElement;
+  document.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      const control =
+        target instanceof Element &&
+        (target.closest("select") || target.closest("label")?.control);
+      root.toggleAttribute(
+        "data-pointer-select",
+        control instanceof HTMLSelectElement,
+      );
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    () => root.removeAttribute("data-pointer-select"),
+    true,
+  );
 }
 
 interface TurnstileAPI {

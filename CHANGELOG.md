@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove lingering outlines after clicking or tapping dropdowns in booking, rescheduling and the dashboard. Keep keyboard focus in place and show the outline for keyboard navigation and high contrast.
 - Show upcoming meetings first and collapse read-only history. Settings → Bookings view defaults to seven days with a 30-day option. Cancelled meetings keep their separate timer. The server rejects new owner changes once a meeting has ended.
 - Group weekly intervals by day, keep meeting types and locations expandable, and add compact fields with inline units, keyboard-accessible help and two rows of tabs on phones.
 

@@ -92,10 +92,16 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible,
+// Arrow keys on an already focused select don't always restore :focus-visible.
+select:focus,
 [tabindex]:focus-visible {
   outline: 2px solid var(--strong);
   outline-offset: 4px;
+}
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  [data-pointer-select] select:focus {
+    outline: none;
+  }
 }
 h1,
 h2,

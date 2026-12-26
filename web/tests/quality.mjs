@@ -1,8 +1,72 @@
 import { auditPage } from "./accessibility.mjs";
 import assert from "node:assert/strict";
+
+async function checkSelectFocus(page, base, bookingPath) {
+  async function expectRing(control, visible) {
+    const state = await control.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return {
+        focused: document.activeElement === el,
+        outlined:
+          css.outlineStyle !== "none" && parseFloat(css.outlineWidth) > 0,
+      };
+    });
+    assert.deepEqual(
+      state,
+      { focused: true, outlined: visible },
+      String(control),
+    );
+  }
+  async function choose(control, value) {
+    // selectOption alone doesn't exercise the pointer path.
+    await control.click();
+    await control.selectOption(value);
+  }
+
+  await page.goto(base + bookingPath);
+  await page.getByRole("button", { name: /Meet in person/ }).click();
+  const location = page.locator("[data-location]");
+  const zone = page.locator("[data-zone]");
+  await choose(location, "studio");
+  await page.locator("[data-slot]").first().waitFor();
+  await expectRing(location, false);
+  await page.keyboard.press("Tab");
+  await expectRing(zone, true);
+  await choose(zone, "Asia/Tokyo");
+  await page.locator("[data-slot]").first().waitFor();
+  await expectRing(zone, false);
+  await page.keyboard.press("Shift+Tab");
+  await expectRing(location, true);
+  await location.click();
+  await expectRing(location, false);
+  await page.keyboard.press("ArrowUp");
+  await expectRing(location, true);
+
+  await page.goto(base + "/es/admin/");
+  await page.locator("#tab-settings").click();
+  const history = page.locator("#past-window");
+  await page.locator('label[for="past-window"]').tap();
+  await history.selectOption("30");
+  await expectRing(history, false);
+  await page.emulateMedia({ forcedColors: "active" });
+  await expectRing(history, true);
+  await page.emulateMedia({ forcedColors: "none" });
+  await expectRing(history, false);
+  await page.keyboard.press("ArrowUp");
+  await expectRing(history, true);
+  await page.locator("#tab-availability").click();
+  const schedule = page.locator('[data-setting="timezone"]');
+  await choose(schedule, "Asia/Tokyo");
+  await expectRing(schedule, false);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expectRing(schedule, true);
+}
+
 export async function checkQuality(browser, base, apiFixture, bookingPath) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
+    hasTouch: true,
     reducedMotion: "reduce",
   });
   await context.route("**/api/**", apiFixture);
@@ -52,6 +116,7 @@ export async function checkQuality(browser, base, apiFixture, bookingPath) {
       true,
       "Disabled previous control moves focus to next",
     );
+    await checkSelectFocus(page, base, bookingPath);
     for (const path of [
       bookingPath,
       "/es" + bookingPath,
@@ -109,7 +174,7 @@ export async function checkQuality(browser, base, apiFixture, bookingPath) {
       fullPage: true,
     });
     console.log(
-      "Quality browser checks passed: skip link, date-page focus, live announcements, 200% text, reduced motion, English/Spanish and WCAG scans.",
+      "Quality browser checks passed: skip link, date and dropdown focus, live announcements, 200% text, reduced motion, English/Spanish and WCAG scans.",
     );
   } finally {
     await context.close();
