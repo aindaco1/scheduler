@@ -186,18 +186,35 @@ export async function captureJevCases(
       await page.locator('[name="email"]').fill("guest@example.test");
       await page.locator("[data-submit]").click();
       await heading("Getting your meeting ready.", "Preparando tu reunión.");
-      assert.equal(await page.locator("[data-reschedule]").count(), 0);
+      assert.equal(
+        await page.locator("[data-reschedule], [data-cancel]").count(),
+        0,
+      );
+      assert.equal(
+        await page.locator("[data-progress]").innerText(),
+        locale === "es"
+          ? "Esperando la confirmación…"
+          : "Checking for confirmation…",
+      );
+      assert.equal(await page.locator("[data-progress]").isVisible(), true);
       const pendingCopy =
         locale === "es"
           ? "Tu reunión aún no está confirmada."
           : "Your meeting is not confirmed yet.";
-      assert.ok(
-        (await page.locator(".manage-wrap").innerText()).includes(pendingCopy),
+      const pendingPage = await page.locator(".manage-wrap").innerText();
+      assert.ok(pendingPage.includes(pendingCopy));
+      assert.doesNotMatch(
+        pendingPage,
+        /You’re booked\.|Tu reserva está confirmada\./i,
       );
       await capture("pending", ".manage-wrap");
       booking.status = "confirmed";
       await page.reload();
       await heading("You’re booked.", "Tu reserva está confirmada.");
+      assert.equal(await page.locator("[data-progress]").isVisible(), false);
+      assert.ok(
+        !(await page.locator(".manage-wrap").innerText()).includes(pendingCopy),
+      );
       await capture("confirmed", ".manage-wrap");
       await page.locator("[data-reschedule]").click();
       await page.locator("[data-slot]").first().waitFor();
@@ -347,10 +364,7 @@ export async function captureJevCases(
           );
         await page.setContent(email.html);
         const rules = {
-          meaning:
-            kind === "rescheduled"
-              ? "The meeting has been rescheduled to the time shown; the change is completed rather than merely requested."
-              : requirements[kind],
+          meaning: requirements[kind],
           policy:
             kind === "cancelled"
               ? "The cancelled booking needs no further action from the guest."
@@ -360,6 +374,21 @@ export async function captureJevCases(
           ["text", email.text],
           ["html", await page.locator("main").innerText()],
         ]) {
+          if (kind === "rescheduled") {
+            const title =
+              locale === "es"
+                ? "Tu reunión se ha reprogramado"
+                : "Your meeting has been rescheduled";
+            const time =
+              locale === "es"
+                ? "lunes, 14 de septiembre de 2026, 16:00"
+                : "Monday, September 14, 2026 at 4:00 PM";
+            assert.equal(email.subject, title + " · " + settings.name);
+            assert.ok(text.split("\n").includes(title));
+            assert.ok(
+              text.includes(time + (format === "html" ? "\nUTC" : " (UTC)")),
+            );
+          }
           cases.push(
             renderedCase(
               `email-${kind}-${locale}-${format}`,

@@ -165,6 +165,9 @@ const reviewReport = () =>
 const approvalFor = (report, source = corpus[2], question = "meaning") => ({
   caseId: source.id,
   question,
+  requestSha256: hash(
+    JSON.stringify(report.cases.find((row) => row.id === source.id).request),
+  ),
   candidateSha256: hash(source.candidate),
   requirementSha256: hash(source.requirements[question]),
   policySha256: hash(JSON.stringify(report.policy)),
@@ -172,6 +175,68 @@ const approvalFor = (report, source = corpus[2], question = "meaning") => ({
   approvedBy: "Fixture owner",
   approvedAt: "2026-09-23",
   reason: "Reviewed fixture text communicates the pending state.",
+});
+
+test("exact approvals survive score variation but never a hard failure", async () => {
+  const initial = await reviewReport();
+  const approvals = [approvalFor(initial)];
+  for (const [pass, fail, expected] of [
+    [0.5, 0.49, 0],
+    [0.51, 0.48, 0],
+    [0.44, 0.55, 1],
+    [0.45, 0.55, 1],
+  ]) {
+    const report = await run((request, result) => {
+      if (request.input.state.candidate === "Current UI")
+        result.result.answers.meaning = response(
+          request,
+          pass > fail ? "pass" : "fail",
+          "jev-1.13.0",
+          { pass, fail, uncertain: pass === 0.45 ? 0 : 0.01 },
+        ).result.answers.meaning;
+      return result;
+    });
+    assert.equal(exitCode(report, corpus, false, approvals), expected);
+    assert.equal(
+      summarize(report, corpus, approvals).approvedReviews.length,
+      expected ? 0 : 1,
+    );
+  }
+});
+
+test("reviews bind the entire question set, reference and evaluator policy", async () => {
+  const original = await reviewReport();
+  const approval = approvalFor(original);
+  assert.equal(
+    exitCode(original, corpus, false, [
+      { ...approval, requestSha256: undefined },
+    ]),
+    1,
+  );
+  for (const change of [
+    (row) => {
+      row.request.input.state.reference = "New reference";
+    },
+    (row) => {
+      row.request.input.questions.policy.instructions += " Changed";
+    },
+    (row) => {
+      row.request.input.questions.meaning.criteria.fail = "Different";
+    },
+    (row) => {
+      delete row.request;
+    },
+    (_, policy) => {
+      policy.evaluatorSha256 = "changed";
+    },
+    (_, policy) => {
+      policy.controlsSha256 = "changed";
+    },
+  ]) {
+    const report = structuredClone(original);
+    change(report.cases[2], report.policy);
+    assert.equal(exitCode(report, corpus, false, [approval]), 1);
+  }
 });
 
 test("explicit human review accepts only its finding while preserving raw evidence", async () => {
@@ -188,6 +253,13 @@ test("explicit human review accepts only its finding while preserving raw eviden
     reviewMarkdown(report, corpus, { mode: "live" }, approvals),
     /Human review accepted by Fixture owner/,
   );
+  assert.ok(
+    reviewMarkdown(report, corpus, { mode: "live" }, approvals).includes(
+      approvals[0].requestSha256,
+    ),
+  );
+  report.cases[2].result.findings.policy.decision = "fail";
+  assert.equal(summarize(report, corpus, approvals).rendered.fail, 1);
 });
 
 test("changed text, rubric, policy, case, question or model invalidates the approval", async () => {

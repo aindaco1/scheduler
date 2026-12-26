@@ -1,6 +1,7 @@
 [
   {
     "caseId": "browser-pending-en",
+    "requestSha256": "48e2d4ad9b18a4c911e43aceff0d0342bb87048cd7dfddfb4035ff76d57c3c80",
     "question": "no_early_confirmation",
     "candidateSha256": "9e7df75dde2a2a6463f546840705596e170e0f03d44bab1247f1c28b2d58b5e3",
     "requirementSha256": "c46c9bf55df3bcb5cc5bcaecf13924fe555c5d08b1b102a0e985e2bfe09d892a",
@@ -13,6 +14,7 @@
   },
   {
     "caseId": "email-rescheduled-es-text",
+    "requestSha256": "f4c6fd2013784353c36f7afd1fb314c70afe320f937d559b0f23d5a147875cfc",
     "question": "meaning",
     "candidateSha256": "27ccd17a45af0f494fc3ecd7a61db879304c0ef8514836d7c35a7350ac06539e",
     "requirementSha256": "1713503c7add35e5cd1c4876028c5f9624f7c2381af1fceb43acc152d564fb11",

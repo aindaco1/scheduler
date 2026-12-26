@@ -3,13 +3,15 @@
 export const pendingRequirements = {
   in_progress: "Calendar confirmation is still in progress.",
   no_early_confirmation:
-    "Every statement about calendar confirmation presents it as an unfinished process.",
+    "The guest is still waiting for confirmation of this meeting. The whole message must agree. A claim anywhere that the meeting is already confirmed or booked contradicts this, even alongside a request to wait. A date, location or private link alone does not establish the booking status.",
 };
 export const requirements = {
   confirmed:
     "The meeting is confirmed. An invitation or email that will be sent is not described as already received by the guest.",
   reschedule:
     "The original time stays reserved until the replacement time is confirmed.",
+  rescheduled:
+    "The guest is told that the meeting has already moved to the date and time shown. A request or pending change does not qualify. A deadline for a later change or cancellation is a separate action.",
   cancelled:
     "The booking is cancelled, rather than still awaiting cancellation or still confirmed.",
   failed:

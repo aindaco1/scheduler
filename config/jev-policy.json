@@ -1,6 +1,6 @@
 {
   "minimumMargin": 0.1,
   "models": ["jev-1.13.0"],
-  "protocolSha256": "bbde8db8a26c4128bf21e957188c87b32fa1f79620d17f8de6ce1b63315d44b9",
-  "note": "Affirmative pending-state consistency rubric, 2026-09-23. Margin and model unchanged. Four fresh full-page validation controls frozen before live evaluation; both prior trials preserved. Never loosen automatically."
+  "protocolSha256": "0096cddac736992f706c6520fd09bab82f2a7a87f617023857b05dd03bc6cbdd",
+  "note": "December 26, 2026. Distinguish pending and completed actions from meeting details and future options. Preserve the margin, model and all existing controls."
 }
