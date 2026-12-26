@@ -18,9 +18,7 @@ export async function checkResponsiveAdmin(
   page.on("pageerror", (error) => errors.push(error.message));
   const checks = [];
   const selectTab = async (key) => {
-    const mobile = page.locator(".mobile-tabs select");
-    if (await mobile.isVisible()) await mobile.selectOption(key);
-    else await page.locator("#tab-" + key).click();
+    await page.locator("#tab-" + key).click();
     await page.locator("#panel-" + key).waitFor({ state: "visible" });
   };
   try {
@@ -157,6 +155,13 @@ export async function checkResponsiveAdmin(
               });
             }
           }
+          if (tab === "availability" || tab === "settings") {
+            for (const summary of await page
+              .locator("#panel-" + tab + " details.fold:not([open]) > summary")
+              .all()
+              .then((nodes) => nodes.reverse()))
+              await summary.click();
+          }
           if (tab === "settings") {
             assert.match(
               await page.locator("[data-setup]").textContent(),
@@ -166,7 +171,7 @@ export async function checkResponsiveAdmin(
             );
             assert.equal(
               await page
-                .locator("#panel-settings .panel")
+                .locator("#panel-settings .fold")
                 .last()
                 .getAttribute("data-other-settings"),
               "",
@@ -215,6 +220,87 @@ export async function checkResponsiveAdmin(
     }
     await page.goto(base + "/admin/");
     await selectTab("settings");
+    const history = page.locator('[data-setting="pastMeetingDays"]');
+    assert.equal(await history.inputValue(), "7");
+    const help = page
+      .locator("[data-bookings-view] [data-help] button")
+      .first();
+    await help.focus();
+    const tip = page.locator("[data-bookings-view] [role=tooltip]").first();
+    assert.equal(await tip.isVisible(), true);
+    assert.equal(
+      await history.getAttribute("aria-describedby"),
+      await tip.getAttribute("id"),
+    );
+    await help.press("Escape");
+    assert.equal(await tip.isVisible(), false);
+
+    const now = Date.now(),
+      day = 86_400_000;
+    const meeting = (id, age, status = "confirmed") => ({
+      id,
+      name: "Example",
+      typeName: "Conversation",
+      email: "example@example.test",
+      mode: "meet",
+      timezone: "UTC",
+      start: now - age * day - 1800000,
+      end: now - age * day,
+      status,
+    });
+    await page.route("**/api/admin/bookings", (route) =>
+      route.fulfill({
+        json: {
+          bookings: [
+            meeting("next", -1),
+            meeting("recent", 1),
+            ...(settings.pastMeetingDays === 30 ? [meeting("older", 26)] : []),
+            meeting("cancelled", -2, "cancelled"),
+          ],
+        },
+      }),
+    );
+    for (const days of [30, 7]) {
+      await history.selectOption(String(days));
+      assert.notEqual(settings.pastMeetingDays, days);
+      await page.locator("[data-save]").click();
+      await page
+        .getByRole("button", { name: "All changes saved", exact: true })
+        .waitFor();
+      assert.equal(settings.pastMeetingDays, days);
+      await page.reload();
+      await page.locator("#panel-settings").waitFor();
+      assert.equal(await history.inputValue(), String(days));
+      await selectTab("bookings");
+      const past = page.locator("[data-past]");
+      assert.equal(await past.evaluate((d) => d.open), false);
+      assert.equal(
+        await page.locator('[data-booking="next"] summary').isVisible(),
+        true,
+      );
+      assert.equal(
+        await page.locator('[data-booking="cancelled"] summary').isVisible(),
+        true,
+      );
+      await past.locator(":scope > summary").press("Enter");
+      await past.locator('[data-booking="recent"] summary').press("Enter");
+      assert.equal(
+        await past.locator('[data-booking="older"]').count(),
+        days === 30 ? 1 : 0,
+      );
+      assert.equal(
+        await past
+          .locator("[data-admin-cancel],[data-admin-reschedule]")
+          .count(),
+        0,
+      );
+      assert.equal(
+        await past.locator(".status-pill").last().textContent(),
+        "Ended",
+      );
+      await selectTab("settings");
+    }
+    await page.unroute("**/api/admin/bookings");
     const retention = page.locator(
       '[data-setting="cancelledBookingRetentionDays"]',
     );

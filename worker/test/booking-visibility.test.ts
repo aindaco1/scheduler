@@ -48,7 +48,105 @@ async function insert(stub: Stub, entries: Partial<Booking>[]) {
   return bookings;
 }
 
-describe("Cancelled booking dashboard visibility", () => {
+describe("Dashboard booking visibility", () => {
+  it("defaults old and new settings to seven days and preserves the saved window across older clients", async () => {
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    const legacy = defaultSettings();
+    expect(legacy.pastMeetingDays).toBe(7);
+    Reflect.deleteProperty(legacy, "pastMeetingDays");
+    expect(settingsSchema.parse(legacy).pastMeetingDays).toBe(7);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE config SET value=? WHERE key='settings'",
+        JSON.stringify({ settings: legacy, revision: 1 }),
+      );
+    });
+    const config = await stub.getSettings();
+    expect(config.settings.pastMeetingDays).toBe(7);
+    config.settings.pastMeetingDays = 30;
+    const saved = await stub.updateSettings(config.settings, config.revision);
+    Reflect.deleteProperty(saved.settings, "pastMeetingDays");
+    const updated = await stub.updateSettings(saved.settings, saved.revision);
+    expect(updated.settings.pastMeetingDays).toBe(30);
+    for (const pastMeetingDays of [0, 6, 8, 31, "7", null])
+      expect(
+        settingsSchema.safeParse({ ...legacy, pastMeetingDays }).success,
+      ).toBe(false);
+    expect((await stub.publicConfig()).settings).not.toHaveProperty(
+      "pastMeetingDays",
+    );
+  });
+
+  it("uses elapsed time from the end, restores older rows on request and keeps ended meetings read-only", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    const entries = [1, 0, -7 * day + 1, -7 * day, -26 * day, -30 * day].map(
+      (delta) => ({
+        id: crypto.randomUUID(),
+        status: "confirmed" as const,
+        start: now + delta - 1_800_000,
+        end: now + delta,
+      }),
+    );
+    await insert(stub, entries);
+    const visible = async () =>
+      (await stub.listBookings()).bookings.map((b) => b.id);
+    const ids = entries.map((b) => b.id);
+    expect(await visible()).toEqual(ids.slice(0, 3));
+    const config = await stub.getSettings();
+    config.settings.pastMeetingDays = 30;
+    await stub.updateSettings(config.settings, config.revision);
+    expect(await visible()).toEqual(ids.slice(0, 5));
+    const ended = ids[1];
+    const closed = { code: "management_closed" };
+    await expect(
+      Promise.resolve(stub.ownerAvailability(ended, now, now + day)),
+    ).rejects.toMatchObject(closed);
+    await expect(
+      Promise.resolve(stub.cancel(ended, "", true)),
+    ).rejects.toMatchObject(closed);
+    await expect(
+      Promise.resolve(
+        stub.reschedule(
+          ended,
+          "",
+          new Date(now + day).toISOString(),
+          crypto.randomUUID(),
+          true,
+        ),
+      ),
+    ).rejects.toMatchObject(closed);
+    expect(
+      (await stub.getBooking(ended, "fixture-private-token")).booking.status,
+    ).toBe("confirmed");
+    expect(
+      (await stub.getBooking(ids[5], "fixture-private-token")).booking.id,
+    ).toBe(ids[5]);
+  });
+
+  it("keeps upcoming meetings ahead of a full page of history", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const stub = env.SCHEDULER.getByName(crypto.randomUUID());
+    await insert(stub, [
+      ...Array.from({ length: 201 }, (_, i) => ({
+        status: "confirmed" as const,
+        start: now - day - i,
+        end: now - 1 - i,
+      })),
+      { id: "later", status: "confirmed" },
+      {
+        id: "next",
+        status: "confirmed",
+        start: now + day,
+        end: now + day + 1_800_000,
+      },
+    ]);
+    const { bookings } = await stub.listBookings();
+    expect(bookings).toHaveLength(200);
+    expect(bookings.slice(0, 2).map((b) => b.id)).toEqual(["next", "later"]);
+    expect(bookings[2].end).toBe(now - 1);
+  });
+
   it("defaults legacy settings to one day and preserves a saved preference when an older dashboard omits it", async () => {
     const stub = env.SCHEDULER.getByName(crypto.randomUUID());
     const legacy = defaultSettings();

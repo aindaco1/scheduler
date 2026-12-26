@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_GAPS } from "./gap-policy";
+import { PAST_MEETING_DAYS } from "./booking-history";
 
 export const DEFAULT_CANCELLED_BOOKING_RETENTION_DAYS = 1;
 
@@ -89,6 +90,7 @@ export const settingsSchema = z
     noticeHours: z.number().int().min(0).max(720),
     horizonDays: z.number().int().min(1).max(180),
     cancelHours: z.number().int().min(0).max(720),
+    pastMeetingDays: z.literal(PAST_MEETING_DAYS).default(PAST_MEETING_DAYS[0]),
     cancelledBookingRetentionDays: z
       .number()
       .int()
@@ -277,6 +279,7 @@ export function defaultSettings(
     noticeHours: 24,
     horizonDays: 30,
     cancelHours: 24,
+    pastMeetingDays: PAST_MEETING_DAYS[0],
     cancelledBookingRetentionDays: DEFAULT_CANCELLED_BOOKING_RETENTION_DAYS,
     dailyLimit: 0,
     reminderHours: [24],

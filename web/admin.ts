@@ -1,9 +1,11 @@
 import { imageDimensions } from "@dustwave/media-core/image-dimensions";
+import { hasEnded, PAST_MEETING_DAYS } from "../worker/src/booking-history";
 import { LazySlotPicker } from "./lazy-slots";
 import { streetAddress } from "../worker/src/text";
 import { meetingUrl } from "../worker/src/meeting-links";
 import { defaultMeetingGap } from "../worker/src/gap-policy";
 import { Temporal } from "@js-temporal/polyfill";
+import "@dustwave/admin-shell/field-help-browser";
 import { mountAccessibleTabs } from "@dustwave/admin-shell/tabs";
 import { setDirtyButtonState } from "@dustwave/admin-shell/dirty-controls";
 import { mountUnsavedChangesGuard } from "@dustwave/admin-shell/unsaved-changes";
@@ -34,6 +36,7 @@ import {
   currentZone,
   dateLabel,
   statusLabel,
+  modeLabel,
   confirmAction,
   moveRequest,
   safeHttps,
@@ -96,16 +99,57 @@ function field(
   path: string,
   label: string,
   options: {
-    type?: string;
-    min?: number;
-    max?: number;
     help?: string;
     required?: boolean;
     value?: string;
   } = {},
 ) {
-  const type = options.type || "text";
-  return `<label class="field">${esc(label)}<input data-setting="${esc(path)}" type="${type}" value="${esc(options.value ?? get(path))}" ${options.min !== undefined ? `min="${options.min}"` : ""} ${options.max !== undefined ? `max="${options.max}"` : ""} ${options.required ? "required" : ""} ${type === "number" ? 'step="1"' : ""}>${options.help ? `<small>${esc(options.help)}</small>` : ""}</label>`;
+  return `<label class="field">${esc(label)}<input data-setting="${esc(path)}" value="${esc(options.value ?? get(path))}" ${options.required ? "required" : ""}>${options.help ? `<small>${esc(options.help)}</small>` : ""}</label>`;
+}
+declare global {
+  interface Window {
+    DustWaveAdminShellFieldHelp: {
+      mount(
+        doc: Document,
+      ): (options: {
+        text: string;
+        label: string;
+        control: Element;
+      }) => HTMLElement;
+    };
+  }
+}
+const fieldHelp = window.DustWaveAdminShellFieldHelp.mount(document);
+function quantityUnit(unit: string, value: unknown) {
+  if (value !== 1) return unit;
+  if (unit === t("days", "días")) return t("day", "día");
+  if (unit === t("hours", "horas")) return t("hour", "hora");
+  return unit;
+}
+function quantity(
+  path: string,
+  label: string,
+  unit: string,
+  min: number,
+  max: number,
+  help = "",
+  value = get(path),
+) {
+  const id = "setting-" + path;
+  return `<div class="field quantity"><div class="field-heading"><label for="${id}">${esc(label)}<span class="sr-only"> (${esc(unit)})</span></label>${help ? `<span data-help="${esc(help)}"></span>` : ""}</div>
+  <div class="with-unit"><input id="${id}" data-setting="${path}" type="number" value="${esc(value)}" required min="${min}" max="${max}" step="1" data-unit="${esc(unit)}"><span aria-hidden="true">${esc(quantityUnit(unit, value))}</span></div></div>`;
+}
+function mountHelp() {
+  for (const hint of $$("[data-help]", app)) {
+    const group = hint.closest(".field")!;
+    hint.append(
+      fieldHelp({
+        text: hint.dataset.help!,
+        label: t("About", "Acerca de") + " " + $("label", group).textContent,
+        control: $("input,select", group),
+      }),
+    );
+  }
 }
 function check(path: string, label: string) {
   return `<label class="check"><input type="checkbox" data-setting="${esc(path)}" ${get(path) ? "checked" : ""}><span>${esc(label)}</span></label>`;
@@ -116,8 +160,15 @@ function activeToggle(path: string, describedBy: string) {
 function bilingual(path: string, label: string, long = false) {
   return `<div class="form-grid bilingual-fields ${settings.spanishEnabled ? "" : "single-language"}">${(["en", "es"] as const).map((lang) => `<label class="field" data-content-language="${lang}" ${lang === "es" && !settings.spanishEnabled ? "hidden" : ""}>${esc(label)} · ${lang === "en" ? "English" : "Español"}${long ? `<textarea data-setting="${path}.${lang}" maxlength="2000">${esc(get(path + "." + lang))}</textarea>` : `<input data-setting="${path}.${lang}" maxlength="2000" value="${esc(get(path + "." + lang))}">`}</label>`).join("")}</div>`;
 }
+function timeRange(path: string, row: Weekly, compact = false) {
+  const from = t("From", "Desde"),
+    until = t("Until", "Hasta");
+  const time = (key: "start" | "end", label: string) =>
+    `<label class="field"><span class="${compact ? "sr-only" : ""}">${label}</span><input type="time" required data-setting="${path}.${key}" ${key === "end" ? "data-end-of-day" : ""} value="${esc(row[key] === "24:00" ? "00:00" : row[key])}"></label>`;
+  return time("start", from) + (compact ? "–" : "") + time("end", until);
+}
 function hours(path: string, rows: Weekly[], label: string) {
-  return `<div class="rows" role="group" aria-label="${esc(label)}">${rows.map((row, index) => `<div class="hours-row"><label class="field">${t("Day", "Día")}<select data-setting="${path}.${index}.day" data-number>${days.map((day, i) => `<option value="${i}" ${row.day === i ? "selected" : ""}>${day}</option>`).join("")}</select></label>${field(`${path}.${index}.start`, t("From", "Desde"), { type: "time", required: true })}<label class="field">${t("Until", "Hasta")}<input type="time" data-setting="${path}.${index}.end" data-end-of-day value="${esc(row.end === "24:00" ? "00:00" : row.end)}" required></label><button class="button" type="button" data-remove="${path}" data-index="${index}" aria-label="${t("Remove hours", "Eliminar horario")} ${index + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-hours="${path}">+ ${t("Add time range", "Añadir franja horaria")}</button>`;
+  return `<div class="rows" role="group" aria-label="${esc(label)}">${rows.map((row, index) => `<div class="hours-row"><label class="field">${t("Day", "Día")}<select data-setting="${path}.${index}.day" data-number>${days.map((day, i) => `<option value="${i}" ${row.day === i ? "selected" : ""}>${day}</option>`).join("")}</select></label>${timeRange(`${path}.${index}`, row)}<button class="button" type="button" data-remove="${path}" data-index="${index}" aria-label="${t("Remove hours", "Eliminar horario")} ${index + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-hours="${path}">+ ${t("Add time range", "Añadir franja horaria")}</button>`;
 }
 function localInput(instant: string | number, zone = currentZone()) {
   return Temporal.Instant.fromEpochMilliseconds(new Date(instant).getTime())
@@ -151,6 +202,11 @@ function dirty() {
     : t("Your schedule is up to date.", "Tu agenda está al día.");
 }
 function render() {
+  // Preserve disclosure state during local edits and saves, never in storage.
+  const folds = new Map(
+    $$<HTMLDetailsElement>("details[id]", app).map((d) => [d.id, d.open]),
+  );
+
   const labels = {
     bookings: t("Bookings", "Reservas"),
     availability: t("Availability", "Disponibilidad"),
@@ -178,6 +234,10 @@ function render() {
   renderAvailability();
   renderTypes();
   renderSettings();
+  for (const fold of $$<HTMLDetailsElement>("details[id]", app))
+    fold.open = folds.get(fold.id) ?? fold.open;
+  mountHelp();
+  updateSummaries();
   tabs = mountAccessibleTabs($("#admin-tabs", app), {
     initialTab: selectedTab,
     storageKey: "scheduler:admin-tab",
@@ -196,12 +256,6 @@ function render() {
           // Tab navigation still works when browser storage is unavailable.
         }
       },
-    },
-    responsiveSelect: {
-      label: t("Dashboard section", "Sección del panel"),
-      wrapperClass: "mobile-tabs field",
-      labelClass: "",
-      selectClass: "field-control",
     },
     onSelect: (name: string) => {
       const returningToBookings =
@@ -233,6 +287,8 @@ function onSetting(event: Event) {
     (el instanceof HTMLInputElement && el.type === "number")
   )
     value = Number(el.value);
+  if (el.dataset.unit)
+    el.nextElementSibling!.textContent = quantityUnit(el.dataset.unit, value);
   if (el.dataset.datetime !== undefined) {
     let time = NaN;
     try {
@@ -265,6 +321,12 @@ function onSetting(event: Event) {
   if (/^locations\.\d+\.address$/.test(el.dataset.setting))
     value = { en: el.value, es: el.value };
   put(el.dataset.setting, value);
+  if (
+    /^(types|locations|defaultGaps|reminderHours|blockUsFederalHolidays)/.test(
+      el.dataset.setting,
+    )
+  )
+    updateSummaries();
   if (el.dataset.setting === "spanishEnabled") syncContentLanguages();
   if (
     el.dataset.setting.startsWith("defaultGaps.") ||
@@ -335,9 +397,81 @@ function blackoutScope(
 ) {
   return `<label class="field">${t("Block", "Bloquear")}<select ${path ? `data-setting="${esc(path)}"` : "data-whole-scope"}><option value="all" ${scope !== "in-person" ? "selected" : ""}>${t("All meetings", "Todas las reuniones")}</option><option value="in-person" ${scope === "in-person" ? "selected" : ""}>${t("In-person only", "Solo presenciales")}</option></select></label>`;
 }
+// Keep references to disabled intervals until save. Filtering this ordered list
+// restores split shifts exactly even when several days are toggled out of order.
+let weekDraft: Weekly[];
+function weeklyHours() {
+  return [1, 2, 3, 4, 5, 6, 0]
+    .map((day) => {
+      const rows = settings.hours
+        .map((row, index) => ({ row, index }))
+        .filter((item) => item.row.day === day);
+      const name = days[day];
+      return `<div class="weekly-day" role="group" aria-label="${name}">
+      <label class="active-toggle"><input type="checkbox" class="sr-only" role="switch" data-day="${day}" ${rows.length ? "checked" : ""}><span class="switch-track" aria-hidden="true"></span>${name}</label>
+        ${rows.length ? `<button class="button" type="button" data-add-range="${day}" aria-label="${t("Add hours", "Añadir horario")} · ${name}">+</button>` : ""}
+      ${
+        rows.length
+          ? rows
+              .map(
+                ({ row, index }, n) => `<div class="interval">
+        ${timeRange(`hours.${index}`, row, true)}
+        ${rows.length > 1 ? `<button class="button" type="button" data-delete-range="${index}" aria-label="${t("Remove hours", "Eliminar horario")} · ${name} · ${n + 1}">−</button>` : ""}
+      </div>`,
+              )
+              .join("")
+          : `<small>${t("Closed", "Cerrado")}</small>`
+      }
+    </div>`;
+    })
+    .join("");
+}
+function bindWeeklyHours() {
+  const week = $("[data-week]", app);
+  function redraw(focus: string) {
+    week.innerHTML = weeklyHours();
+    $(focus, week).focus();
+    dirty();
+  }
+  week.addEventListener("change", (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input.dataset.day === undefined) return;
+    const day = Number(input.dataset.day);
+    const enabled = new Set(settings.hours.map((row) => row.day));
+    if (input.checked) {
+      enabled.add(day);
+      if (!weekDraft.some((row) => row.day === day))
+        weekDraft.push({ day, start: "09:00", end: "17:00" });
+    } else enabled.delete(day);
+    settings.hours = weekDraft.filter((row) => enabled.has(row.day));
+    redraw(`[data-day="${day}"]`);
+  });
+  week.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("button");
+    if (!button) return;
+    if (button.dataset.deleteRange !== undefined) {
+      const [row] = settings.hours.splice(
+        Number(button.dataset.deleteRange),
+        1,
+      );
+      weekDraft.splice(weekDraft.indexOf(row), 1);
+      redraw(`[data-add-range="${row.day}"]`);
+    } else {
+      const index = settings.hours.length;
+      settings.hours.push({
+        day: Number(button.dataset.addRange),
+        start: "18:00",
+        end: "19:00",
+      });
+      weekDraft.push(settings.hours[index]);
+      redraw(`[data-setting="hours.${index}.start"]`);
+    }
+  });
+}
 function renderAvailability() {
   $("#panel-availability", app).innerHTML =
-    `<div class="admin-layout"><section class="panel"><h2>${t("Working hours", "Horario habitual")}</h2><p>${t("Meetings must fit completely within these hours. Split overnight hours across two days.", "Las reuniones deben caber por completo en estas franjas. Divide los horarios nocturnos en dos días.")}</p><label class="field">${t("Schedule time zone", "Zona horaria de la agenda")}<select data-setting="timezone">${timezoneOptions(settings.timezone)}</select></label>${hours("hours", settings.hours, t("Weekly working hours", "Horario semanal"))}</section><section class="panel"><h2>${t("Recurring blackouts", "Bloqueos recurrentes")}</h2><p>${t("Protect lunch, school runs, or any repeating time away. These override working hours.", "Protege la hora de comer, los trayectos al colegio o cualquier ausencia recurrente. Estos bloqueos tienen prioridad sobre el horario habitual.")}</p>${hours("recurringBlackouts", settings.recurringBlackouts, t("Recurring blackouts", "Bloqueos recurrentes"))}</section><section class="panel"><h2>${t("Temporary blackouts", "Bloqueos temporales")}</h2><p>${t("Block whole days or an exact period. These times are shown in", "Bloquea días completos o un periodo exacto. Estos horarios se muestran en")} <strong>${esc(settings.timezone)}</strong>.</p><div class="rows">${settings.blackouts.map((b, i) => `<div class="blackout-row">${field(`blackouts.${i}.label`, t("Label", "Nombre"))}${blackoutScope(b.scope, `blackouts.${i}.scope`)}<label class="field">${t("Starts", "Comienza")}<input type="datetime-local" data-setting="blackouts.${i}.start" data-datetime value="${localInput(b.start, settings.timezone)}" required></label><label class="field">${t("Ends", "Termina")}<input type="datetime-local" data-setting="blackouts.${i}.end" data-datetime value="${localInput(b.end, settings.timezone)}" required></label><button type="button" class="button" data-remove="blackouts" data-index="${i}" aria-label="${t("Remove blackout", "Eliminar bloqueo")} ${i + 1}">×</button></div>`).join("")}</div><div class="blackout-actions"><div class="cluster"><button class="button" type="button" data-add-blackout>+ ${t("Add period", "Añadir periodo")}</button></div><div class="blackout-day-actions" role="group" aria-labelledby="whole-days-heading" aria-describedby="whole-days-help"><h3 id="whole-days-heading">${t("Whole days", "Días completos")}</h3><p class="help-text" id="whole-days-help">${t("Both dates are included. Use the same date to block one day.", "Se incluyen ambas fechas. Usa la misma fecha para bloquear un solo día.")}</p><div class="cluster"><label class="field">${t("From date", "Desde el día")}<input type="date" data-whole-date required></label><label class="field">${t("Through date", "Hasta el día")}<input type="date" data-whole-end required></label>${blackoutScope("all")}<button class="button" type="button" data-add-day>+ ${t("Block dates", "Bloquear fechas")}</button></div></div></div></section></div>`;
+    `<div class="admin-layout"><section class="panel"><h2>${t("Weekly hours", "Horario semanal")}</h2><p>${t("Meetings must fit completely within these hours. Split overnight hours across two days.", "Las reuniones deben caber por completo en estas franjas. Divide los horarios nocturnos en dos días.")}</p><label class="field">${t("Schedule time zone", "Zona horaria de la agenda")}<select data-setting="timezone">${timezoneOptions(settings.timezone)}</select></label><div data-week>${weeklyHours()}</div></section><details class="panel fold" id="recurring"><summary><h2>${t("Recurring blackouts", "Bloqueos recurrentes")}</h2><small>${settings.recurringBlackouts.length}</small></summary><p>${t("Protect lunch, school runs, or any repeating time away. These override working hours.", "Protege la hora de comer, los trayectos al colegio o cualquier ausencia recurrente. Estos bloqueos tienen prioridad sobre el horario habitual.")}</p>${hours("recurringBlackouts", settings.recurringBlackouts, t("Recurring blackouts", "Bloqueos recurrentes"))}</details><details class="panel fold" id="temporary"><summary><h2>${t("Temporary blackouts", "Bloqueos temporales")}</h2><small>${settings.blackouts.length}</small></summary><p>${t("Block whole days or an exact period. These times are shown in", "Bloquea días completos o un periodo exacto. Estos horarios se muestran en")} <strong>${esc(settings.timezone)}</strong>.</p><div class="rows">${settings.blackouts.map((b, i) => `<div class="blackout-row">${field(`blackouts.${i}.label`, t("Label", "Nombre"))}${blackoutScope(b.scope, `blackouts.${i}.scope`)}<label class="field">${t("Starts", "Comienza")}<input type="datetime-local" data-setting="blackouts.${i}.start" data-datetime value="${localInput(b.start, settings.timezone)}" required></label><label class="field">${t("Ends", "Termina")}<input type="datetime-local" data-setting="blackouts.${i}.end" data-datetime value="${localInput(b.end, settings.timezone)}" required></label><button type="button" class="button" data-remove="blackouts" data-index="${i}" aria-label="${t("Remove blackout", "Eliminar bloqueo")} ${i + 1}">×</button></div>`).join("")}</div><div class="blackout-actions"><div class="cluster"><button class="button" type="button" data-add-blackout>+ ${t("Add period", "Añadir periodo")}</button></div><div class="blackout-day-actions" role="group" aria-labelledby="whole-days-heading" aria-describedby="whole-days-help"><h3 id="whole-days-heading">${t("Whole days", "Días completos")}</h3><p class="help-text" id="whole-days-help">${t("Both dates are included. Use the same date to block one day.", "Se incluyen ambas fechas. Usa la misma fecha para bloquear un solo día.")}</p><div class="cluster"><label class="field">${t("From date", "Desde el día")}<input type="date" data-whole-date required></label><label class="field">${t("Through date", "Hasta el día")}<input type="date" data-whole-end required></label>${blackoutScope("all")}<button class="button" type="button" data-add-day>+ ${t("Block dates", "Bloquear fechas")}</button></div></div></div></details></div>`;
+  bindWeeklyHours();
   $("[data-add-blackout]", app).addEventListener("click", () => {
     const now = new Date();
     now.setMinutes(0, 0, 0);
@@ -399,11 +533,48 @@ function renderAvailability() {
 function gapEditor(index: number) {
   const type = settings.types[index],
     gap = defaultMeetingGap(settings, type.mode);
-  return `<div class="form-grid gap-editor"><label class="field">${t("Gap (minutes)", "Intervalo (minutos)")}<input type="number" min="0" max="240" step="1" required data-setting="types.${index}.gap" value="${type.gap ?? gap}"><small>${t("Default:", "Predeterminado:")} ${gap} min</small></label></div>`;
+  return quantity(
+    `types.${index}.gap`,
+    t("Gap", "Intervalo"),
+    "min",
+    0,
+    240,
+    "",
+    type.gap ?? gap,
+  );
+}
+function updateSummaries() {
+  for (const [i, type] of settings.types.entries()) {
+    const gap = type.gap ?? defaultMeetingGap(settings, type.mode);
+    $(`#type-heading-${i} strong`, app).textContent =
+      local(type.name) || t("New meeting", "Nueva reunión");
+    $(`#type-heading-${i} small`, app).textContent =
+      `${modeLabel(type.mode)} · ${type.duration} min · ${t("Gap", "Intervalo")} ${gap} min`;
+    $(`[data-in-person="${i}"]`, app).hidden = type.mode !== "in-person";
+  }
+  settings.locations.forEach((l, i) => {
+    $(`#location-heading-${i}`, app).textContent =
+      local(l.name) || t("New location", "Nuevo lugar");
+  });
+  const active = settings.types.filter((type) => type.enabled).length;
+  $("[data-type-count]", app).textContent = t(
+    `${active} of ${settings.types.length} active`,
+    `${active} de ${settings.types.length} activos`,
+  );
+  const times = settings.reminderHours.join(", ");
+  $("[data-reminder-summary]", app).textContent = times
+    ? t(`${times} h before`, `${times} h antes`)
+    : t("Off", "Desactivados");
+  $("[data-holiday-summary]", app).textContent = settings.blockUsFederalHolidays
+    ? t("U.S. holidays", "Feriados de EE. UU.")
+    : t("Off", "Desactivados");
 }
 function syncGapEditors() {
   $$<HTMLElement>("[data-gap-editor]", app).forEach((target) => {
-    target.innerHTML = gapEditor(Number(target.dataset.gapEditor));
+    const i = Number(target.dataset.gapEditor);
+    target.innerHTML = gapEditor(i);
+    $(`[data-gap-hint="${i}"]`, app).textContent =
+      defaultMeetingGap(settings, settings.types[i].mode) + " min";
   });
 }
 function syncContentLanguages() {
@@ -446,7 +617,7 @@ function syncShareButtons() {
 }
 function renderTypes() {
   $("#panel-types", app).innerHTML =
-    `<div class="admin-layout"><section class="panel"><div class="between"><h2>${t("Meeting types", "Tipos de reunión")}</h2><button class="button" type="button" data-add-type>+ ${t("New type", "Nuevo tipo")}</button></div><p>${t("Keep each invitation clear: a duration, a purpose, and a place to connect.", "Cada invitación debe ser clara: una duración, un propósito y un lugar para conectar.")}</p>${settings.types.map((type, i) => `<div class="editor-card">${activeToggle(`types.${i}.enabled`, `type-heading-${i}`)}<details ${i === 0 ? "open" : ""}><summary id="type-heading-${i}">${esc(local(type.name) || t("New meeting", "Nueva reunión"))} <span class="duration-label">· ${type.duration} min</span></summary><div class="stack">${bilingual(`types.${i}.name`, t("Name", "Nombre"))}${bilingual(`types.${i}.description`, t("Description", "Descripción"), true)}<div class="form-grid">${field(`types.${i}.duration`, t("Duration (minutes)", "Duración (minutos)"), { type: "number", min: 5, max: 240 })}<label class="field">${t("Meeting service", "Modalidad de reunión")}<select data-setting="types.${i}.mode"><option value="meet" ${type.mode === "meet" ? "selected" : ""}>Google Meet</option><option value="zoom" ${type.mode === "zoom" ? "selected" : ""}>Zoom</option><option value="in-person" ${type.mode === "in-person" ? "selected" : ""}>${t("In person", "Presencial")}</option></select></label></div><div data-gap-editor="${i}">${gapEditor(i)}</div><fieldset><legend>${t("Allowed in-person locations", "Lugares presenciales permitidos")}</legend>${settings.locations.length ? settings.locations.map((l) => `<label class="check"><input type="checkbox" data-type-location="${i}" value="${esc(l.id)}" ${type.locationIds.includes(l.id) ? "checked" : ""}>${esc(local(l.name))}</label>`).join("") : `<p class="help-text">${t("Add locations below to offer in-person meetings.", "Añade lugares a continuación para ofrecer reuniones presenciales.")}</p>`}</fieldset><div class="between"><small>${t("Link ID", "ID del enlace")}: ${esc(type.id)}</small><button class="button danger" type="button" data-remove="types" data-index="${i}" ${settings.types.length === 1 ? "disabled" : ""}>${t("Remove type", "Eliminar tipo")}</button></div></div></details>${meetingShareControl(type.id)}</div>`).join("")}</section><section class="panel"><div class="between"><h2>${t("In-person locations", "Lugares presenciales")}</h2><button class="button" type="button" data-add-location>+ ${t("New location", "Nuevo lugar")}</button></div><p>${t("Each location has its own hours, inside your overall working hours. All hours use your schedule time zone.", "Cada lugar tiene su propio horario, dentro de tu horario general. Todos usan la zona horaria de tu agenda.")}</p>${settings.locations.map((l, i) => `<div class="editor-card">${activeToggle(`locations.${i}.enabled`, `location-heading-${i}`)}<details open><summary id="location-heading-${i}">${esc(local(l.name) || t("New location", "Nuevo lugar"))}</summary><div class="stack">${bilingual(`locations.${i}.name`, t("Location name", "Nombre del lugar"))}${field(`locations.${i}.address`, t("Full street address", "Dirección postal completa"), { value: streetAddress(l.address) })}<p class="help-text">${t("Include street, city, state or region, postal code and country. This goes in the calendar invitation’s Location field.", "Incluye calle, ciudad, estado o región, código postal y país. Se incluirá en el campo Ubicación de la invitación.")}</p>${bilingual(`locations.${i}.instructions`, t("Arrival instructions (optional)", "Instrucciones de llegada (opcionales)"), true)}<p class="help-text">${t("Entry, parking or other details for your guest. Included in the invitation and booking emails; not shown on the public booking page.", "Acceso, estacionamiento u otros detalles para tu invitado. Se incluyen en la invitación y los correos de reserva; no aparecen en la página pública.")}</p>${hours(`locations.${i}.hours`, l.hours, t("Location hours", "Horario del lugar"))}<button class="button danger" type="button" data-remove="locations" data-index="${i}">${t("Remove location", "Eliminar lugar")}</button></div></details></div>`).join("")}</section></div>`;
+    `<div class="admin-layout"><section class="panel"><div class="between"><div><h2>${t("Meeting types", "Tipos de reunión")}</h2><small data-type-count></small></div><button class="button" type="button" data-add-type>+ ${t("New type", "Nuevo tipo")}</button></div>${settings.types.map((type, i) => `<div class="editor-card">${activeToggle(`types.${i}.enabled`, `type-heading-${i}`)}<details id="type-${esc(type.id)}" ${i === 0 ? "open" : ""}><summary id="type-heading-${i}"><strong></strong><small></small></summary><div class="stack">${bilingual(`types.${i}.name`, t("Name", "Nombre"))}${bilingual(`types.${i}.description`, t("Description", "Descripción"), true)}<div class="type-rules"><div data-gap-editor="${i}">${gapEditor(i)}</div>${quantity(`types.${i}.duration`, t("Duration", "Duración"), "min", 5, 240)}<label class="field">${t("Meeting service", "Modalidad de reunión")}<select data-setting="types.${i}.mode"><option value="meet" ${type.mode === "meet" ? "selected" : ""}>Google Meet</option><option value="zoom" ${type.mode === "zoom" ? "selected" : ""}>Zoom</option><option value="in-person" ${type.mode === "in-person" ? "selected" : ""}>${t("In person", "Presencial")}</option></select></label></div><small class="muted">${t("Use the default gap to follow changes in Settings.", "Usa el intervalo predeterminado para seguir los cambios en Configuración.")} <span data-gap-hint="${i}">${defaultMeetingGap(settings, type.mode)} min</span></small><fieldset data-in-person="${i}"><legend>${t("Allowed in-person locations", "Lugares presenciales permitidos")}</legend>${settings.locations.length ? settings.locations.map((l) => `<label class="check"><input type="checkbox" data-type-location="${i}" value="${esc(l.id)}" ${type.locationIds.includes(l.id) ? "checked" : ""}>${esc(local(l.name))}</label>`).join("") : `<p class="help-text">${t("Add locations below to offer in-person meetings.", "Añade lugares a continuación para ofrecer reuniones presenciales.")}</p>`}</fieldset><div class="between"><small>${t("Link ID", "ID del enlace")}: ${esc(type.id)}</small><button class="button danger" type="button" data-remove="types" data-index="${i}" ${settings.types.length === 1 ? "disabled" : ""}>${t("Remove type", "Eliminar tipo")}</button></div></div></details>${meetingShareControl(type.id)}</div>`).join("")}</section><section class="panel"><div class="between"><h2>${t("In-person locations", "Lugares presenciales")}</h2><button class="button" type="button" data-add-location>+ ${t("New location", "Nuevo lugar")}</button></div><p>${t("Each location has its own hours, inside your overall working hours. All hours use your schedule time zone.", "Cada lugar tiene su propio horario, dentro de tu horario general. Todos usan la zona horaria de tu agenda.")}</p>${settings.locations.map((l, i) => `<div class="editor-card">${activeToggle(`locations.${i}.enabled`, `location-heading-${i}`)}<details id="location-${esc(l.id)}"><summary id="location-heading-${i}"></summary><div class="stack">${bilingual(`locations.${i}.name`, t("Location name", "Nombre del lugar"))}${field(`locations.${i}.address`, t("Full street address", "Dirección postal completa"), { value: streetAddress(l.address) })}<p class="help-text">${t("Include street, city, state or region, postal code and country. This goes in the calendar invitation’s Location field.", "Incluye calle, ciudad, estado o región, código postal y país. Se incluirá en el campo Ubicación de la invitación.")}</p>${bilingual(`locations.${i}.instructions`, t("Arrival instructions (optional)", "Instrucciones de llegada (opcionales)"), true)}<p class="help-text">${t("Entry, parking or other details for your guest. Included in the invitation and booking emails; not shown on the public booking page.", "Acceso, estacionamiento u otros detalles para tu invitado. Se incluyen en la invitación y los correos de reserva; no aparecen en la página pública.")}</p>${hours(`locations.${i}.hours`, l.hours, t("Location hours", "Horario del lugar"))}<button class="button danger" type="button" data-remove="locations" data-index="${i}">${t("Remove location", "Eliminar lugar")}</button></div></details></div>`).join("")}</section></div>`;
   $$<HTMLButtonElement>("[data-copy-meeting]", app).forEach((button) => {
     button.addEventListener("click", async () => {
       const root = button.closest<HTMLElement>("[data-meeting-share]")!;
@@ -476,6 +647,12 @@ function renderTypes() {
     });
   });
   syncShareButtons();
+  function editNew(id: string) {
+    rerenderEditor();
+    const detail = $<HTMLDetailsElement>("#" + id, app);
+    detail.open = true;
+    $("input", detail).focus();
+  }
   $("[data-add-type]", app).addEventListener("click", () => {
     settings.types.push({
       id: `meeting-${crypto.randomUUID().slice(0, 8)}`,
@@ -487,7 +664,7 @@ function renderTypes() {
       enabled: false,
       locationIds: [],
     });
-    rerenderEditor();
+    editNew("type-" + settings.types.at(-1)!.id);
   });
   $("[data-add-location]", app).addEventListener("click", () => {
     settings.locations.push({
@@ -498,7 +675,7 @@ function renderTypes() {
       hours: structuredClone(settings.hours),
       enabled: false,
     });
-    rerenderEditor();
+    editNew("location-" + settings.locations.at(-1)!.id);
   });
   $$<HTMLInputElement>("[data-type-location]", app).forEach((input) =>
     input.addEventListener("change", () => {
@@ -511,8 +688,51 @@ function renderTypes() {
   );
 }
 function renderSettings() {
-  $("#panel-settings", app).innerHTML =
-    `<div class="admin-layout"><section class="panel" data-booking-page><div class="booking-page-heading"><h2>${t("Your booking page", "Tu página de reservas")}</h2>${activeToggle("enabled", "booking-active-help")}</div><div class="stack"><p class="help-text" id="booking-active-help">${t("Turn off to pause new bookings. Existing meetings stay on the calendar and can still be managed. Save changes to apply.", "Desactiva para pausar nuevas reservas. Las reuniones existentes siguen en el calendario y se pueden gestionar. Guarda los cambios para aplicar.")}</p>${field("name", t("Display name", "Nombre público"), { required: true, help: t("Used on your booking page, calendar invitations and booking emails.", "Se usa en tu página de reservas, invitaciones de calendario y correos de reserva.") })}${field("brand.name", t("Brand name", "Nombre de marca"), { help: t("Leave empty to show only Scheduler. A logo image replaces the header text.", "Déjalo vacío para mostrar solo Scheduler. La imagen del logotipo reemplaza el texto del encabezado.") })}${bilingual("intro", t("Short introduction", "Introducción breve"), true)}<div data-logo-editor></div><label class="field">${t("Primary color", "Color principal")}<div class="color-field"><input type="color" value="${esc(settings.brand.primary)}" data-setting="brand.primary"><span class="help-text">${t("Used for actions in light mode. Text contrast is adjusted automatically.", "Se usa en las acciones del modo claro. El contraste del texto se ajusta automáticamente.")}</span></div></label>${check("spanishEnabled", t("Offer Spanish", "Ofrecer español"))}<p class="help-text">${t("Show Spanish on your site and in content editors. Turning it off keeps your translations for later.", "Muestra español en tu sitio y en los campos de contenido. Al desactivarlo, se conservan las traducciones.")}</p></div></section><section class="panel" data-booking-rules><h2>${t("Booking boundaries", "Límites de reserva")}</h2><div class="form-grid">${field("noticeHours", t("Minimum notice (hours)", "Antelación mínima (horas)"), { type: "number", min: 0, max: 720 })}${field("horizonDays", t("Booking window (days)", "Plazo de reserva (días)"), { type: "number", min: 1, max: 180 })}${field("cancelHours", t("Change deadline (hours before)", "Plazo para cambios (horas antes)"), { type: "number", min: 0, max: 720 })}${field("dailyLimit", t("Maximum meetings per day", "Máximo de reuniones al día"), { type: "number", min: 0, max: 100, help: t("0 means no daily limit.", "0 significa sin límite diario.") })}</div><h3>${t("Gap between meetings", "Intervalo entre reuniones")}</h3><p class="help-text">${t("Default space before and after meetings, including busy calendar events. Adjust individual meetings in Meeting types.", "Intervalos predeterminados antes y después de las reuniones, incluidos los eventos ocupados. Personaliza cada reunión en Tipos de reunión.")}</p><div class="form-grid">${field("defaultGaps.video", t("Video default (minutes)", "Predeterminado para video (minutos)"), { type: "number", min: 0, max: 240 })}${field("defaultGaps.inPerson", t("In-person default (minutes)", "Predeterminado presencial (minutos)"), { type: "number", min: 0, max: 240 })}</div></section><section class="panel" data-reminder-settings><h2>${t("Reminders", "Recordatorios")}</h2><p>${t("Up to three email reminders for new or rescheduled meetings. Remove all reminders to turn them off.", "Hasta tres recordatorios por correo para reuniones nuevas o reprogramadas. Elimina todos para desactivarlos.")}</p><div class="rows">${settings.reminderHours.map((hours, i) => `<div class="reminder-row">${field(`reminderHours.${i}`, `${t("Reminder", "Recordatorio")} ${i + 1} ${t("(hours before)", "(horas antes)")}`, { type: "number", min: 1, max: 168, required: true })}<button class="button" type="button" data-remove-reminder="${i}" aria-label="${t("Remove reminder", "Eliminar recordatorio")} ${i + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-reminder ${settings.reminderHours.length >= 3 ? "disabled" : ""}>+ ${t("Add reminder", "Añadir recordatorio")}</button><p class="help-text">${t("Choose different times, from 1 to 168 hours before the meeting. Confirmations and calendar invitations always send.", "Elige horarios distintos, entre 1 y 168 horas antes de la reunión. Siempre se envían la confirmación y la invitación al calendario.")}</p></section><section class="panel" data-holiday-settings><h2>${t("Automatic blackouts", "Bloqueos automáticos")}</h2>${check("blockUsFederalHolidays", t("Block U.S. federal holidays", "Bloquear los feriados federales de EE. UU."))}<p class="help-text">${t("Blocks all meeting types on the 11 annual federal holidays and their observed weekdays, using your schedule time zone.", "Bloquea todos los tipos de reunión durante los 11 feriados federales anuales y los días laborables en que se observan, según la zona horaria de tu agenda.")}</p><a class="help-text" href="https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/" target="_blank" rel="noopener noreferrer">${t("View the federal holiday calendar", "Ver el calendario de feriados federales")} ↗</a></section><section class="panel"><h2>${t("Calendar connections", "Conexiones de calendario")}</h2><p>${t("Google receives new bookings. Only the calendars you select below block time.", "Google recibe las nuevas reservas. Solo los calendarios seleccionados bloquean horarios.")}</p><div data-connections></div></section><section class="panel" data-other-settings><h2>${t("Other", "Otros")}</h2><div class="form-grid">${field("cancelledBookingRetentionDays", t("Hide cancelled meetings after (days)", "Ocultar reuniones canceladas después de (días)"), { type: "number", min: 0, max: 365, required: true, help: t("Counted from when cancellation finishes. 0 hides them immediately. This only hides entries from Bookings; records are kept.", "Se cuenta desde que finaliza la cancelación. 0 las oculta de inmediato. Solo se ocultan de Reservas; se conservan los registros.") })}</div><button type="button" class="button" data-logout-all>${t("Sign out everywhere", "Cerrar sesión en todos los dispositivos")}</button></section></div>`;
+  $("#panel-settings", app).innerHTML = `<div class="admin-layout">
+    <section class="panel" data-booking-rules>
+      <h2>${t("Booking boundaries", "Límites de reserva")}</h2>
+      <div class="rule-grid">
+        ${quantity("noticeHours", t("Minimum notice", "Antelación mínima"), t("hours", "horas"), 0, 720, t("How far in advance guests must book.", "Con cuánta antelación deben reservar los invitados."))}
+        ${quantity("horizonDays", t("Booking window", "Plazo de reserva"), t("days", "días"), 1, 180, t("How far ahead guests can book.", "Hasta cuándo pueden reservar los invitados."))}
+        ${quantity("cancelHours", t("Change deadline", "Plazo de cambios"), t("hours", "horas"), 0, 720, t("How long before a meeting guests must cancel or reschedule.", "Antelación necesaria para que los invitados cancelen o cambien una reunión."))}
+        ${quantity("dailyLimit", t("Daily limit", "Límite diario"), t("per day", "al día"), 0, 100, t("Maximum meetings per day in your schedule time zone. Zero means no limit.", "Máximo de reuniones al día en tu zona horaria. Cero significa sin límite."))}
+        ${quantity("defaultGaps.video", t("Video gap", "Pausa en línea"), "min", 0, 240, t("Default time before and after video meetings. Each meeting type can override it.", "Tiempo antes y después de cada videollamada. Puedes cambiarlo por tipo de reunión."))}
+        ${quantity("defaultGaps.inPerson", t("In-person gap", "Pausa presencial"), "min", 0, 240, t("Default time before and after in-person meetings, including travel.", "Tiempo antes y después de las reuniones presenciales, incluidos los traslados."))}
+      </div>
+    </section>
+    <section class="panel" data-bookings-view>
+      <h2>${t("Bookings view", "Vista de reservas")}</h2>
+      <div class="form-grid">
+        <div class="field quantity"><div class="field-heading">
+          <label for="past-window">${t("Past meetings", "Reuniones anteriores")}</label>
+          <span data-help="${t("Counted from the end of each meeting. Older records are kept.", "Se cuenta desde el final de cada reunión. Se conservan los registros anteriores.")}"></span></div>
+          <select id="past-window" data-number data-setting="pastMeetingDays">
+            ${PAST_MEETING_DAYS.map((days) => `<option value="${days}" ${settings.pastMeetingDays === days ? "selected" : ""}>${t(`Last ${days} days`, `Últimos ${days} días`)}</option>`).join("")}
+          </select>
+        </div>
+        ${quantity("cancelledBookingRetentionDays", t("Hide cancelled after", "Ocultar canceladas tras"), t("days", "días"), 0, 365, t("Counted from cancellation. Zero hides cancelled meetings immediately. Records are kept.", "Se cuenta desde la cancelación. Cero oculta las reuniones canceladas de inmediato. Se conservan los registros."))}
+      </div>
+    </section>
+    <div class="panel preferences">
+      <section data-booking-page>
+        ${activeToggle("enabled", "booking-active-help")}
+        <details id="booking-page" class="fold"><summary class="booking-page-heading"><h2>${t("Your booking page", "Tu página de reservas")}</h2></summary>
+          <div class="stack"><p class="help-text" id="booking-active-help">${t("Turn off to pause new bookings. Existing meetings stay on the calendar and can still be managed. Save changes to apply.", "Desactiva para pausar nuevas reservas. Las reuniones existentes siguen en el calendario y se pueden gestionar. Guarda los cambios para aplicar.")}</p><div class="form-grid">${field("name", t("Display name", "Nombre público"), { required: true, help: t("Used on your booking page, calendar invitations and booking emails.", "Se usa en tu página de reservas, invitaciones de calendario y correos de reserva.") })}${field("brand.name", t("Brand name", "Nombre de marca"), { help: t("Leave empty to show only Scheduler. A logo image replaces the header text.", "Déjalo vacío para mostrar solo Scheduler. La imagen del logotipo reemplaza el texto del encabezado.") })}</div>${bilingual("intro", t("Short introduction", "Introducción breve"), true)}<div data-logo-editor></div><label class="field">${t("Primary color", "Color principal")}<div class="color-field"><input type="color" value="${esc(settings.brand.primary)}" data-setting="brand.primary"><span class="help-text">${t("Used for actions in light mode. Text contrast is adjusted automatically.", "Se usa en las acciones del modo claro. El contraste del texto se ajusta automáticamente.")}</span></div></label>${check("spanishEnabled", t("Offer Spanish", "Ofrecer español"))}<p class="help-text">${t("Show Spanish on your site and in content editors. Turning it off keeps your translations for later.", "Muestra español en tu sitio y en los campos de contenido. Al desactivarlo, se conservan las traducciones.")}</p></div>
+        </details>
+      </section>
+      <details class="fold" id="reminders" data-reminder-settings><summary><h2>${t("Reminders", "Recordatorios")}</h2><small data-reminder-summary></small></summary>
+        <p>${t("Up to three email reminders for new or rescheduled meetings. Remove all reminders to turn them off.", "Hasta tres recordatorios por correo para reuniones nuevas o reprogramadas. Elimina todos para desactivarlos.")}</p><div class="rows">${settings.reminderHours.map((hours, i) => `<div class="reminder-row">${quantity(`reminderHours.${i}`, `${t("Reminder", "Recordatorio")} ${i + 1}`, t("hours", "horas"), 1, 168)}<button class="button" type="button" data-remove-reminder="${i}" aria-label="${t("Remove reminder", "Eliminar recordatorio")} ${i + 1}">×</button></div>`).join("")}</div><button class="button" type="button" data-add-reminder ${settings.reminderHours.length >= 3 ? "disabled" : ""}>+ ${t("Add reminder", "Añadir recordatorio")}</button><p class="help-text">${t("Choose different times, from 1 to 168 hours before the meeting. Confirmations and calendar invitations always send.", "Elige horarios distintos, entre 1 y 168 horas antes de la reunión. Siempre se envían la confirmación y la invitación al calendario.")}</p>
+      </details>
+      <details class="fold" id="holidays" data-holiday-settings><summary><h2>${t("Automatic blackouts", "Bloqueos automáticos")}</h2><small data-holiday-summary></small></summary>
+        ${check("blockUsFederalHolidays", t("Block U.S. federal holidays", "Bloquear los feriados federales de EE. UU."))}<p class="help-text">${t("Blocks all meeting types on the 11 annual federal holidays and their observed weekdays, using your schedule time zone.", "Bloquea todos los tipos de reunión durante los 11 feriados federales anuales y los días laborables en que se observan, según la zona horaria de tu agenda.")}</p><a class="help-text" href="https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/" target="_blank" rel="noopener noreferrer">${t("View the federal holiday calendar", "Ver el calendario de feriados federales")} ↗</a>
+      </details>
+      <details class="fold" id="connections"><summary><h2>${t("Calendar connections", "Conexiones de calendario")}</h2><small data-connection-state></small></summary>
+        <p>${t("Google receives new bookings. Only the calendars you select below block time.", "Google recibe las nuevas reservas. Solo los calendarios seleccionados bloquean horarios.")}</p><div data-connections></div>
+      </details>
+      <details class="fold" id="other" data-other-settings><summary><h2>${t("Other", "Otros")}</h2></summary>
+        <button type="button" class="button" data-logout-all>${t("Sign out everywhere", "Cerrar sesión en todos los dispositivos")}</button>
+      </details>
+    </div></div>`;
   $("[data-logout-all]", app).addEventListener(
     "click",
     () => void logout(true),
@@ -656,6 +876,7 @@ function renderConnections() {
       : !saved.enabled
         ? t("Bookings paused", "Reservas en pausa")
         : t("Configured", "Configurado");
+  $("[data-connection-state]", app).textContent = label;
   const lastRead =
     stale || c.checkStale
       ? t(
@@ -686,7 +907,7 @@ function renderConnections() {
       (issue) => !["hours_required", "meeting_type_required"].includes(issue),
     )
     .map(connectionIssue);
-  target.innerHTML = `<div class="between connections-heading"><span class="status-pill ${needsCheck ? "" : c.ready ? "good" : "bad"}">${label}</span><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div><div data-setup role="status"><strong>${t("Saved settings", "Configuración guardada")}</strong><ul>${checklist.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>${held ? `<p class="notice">${t("Held email messages", "Mensajes de correo retenidos")} · ${held >= 100 ? "100+" : held}. ${t("Automatic retries stopped. Review delivery history in Resend before sending anything manually.", "Se detuvieron los reintentos automáticos. Revisa el historial de entregas en Resend antes de enviar mensajes manualmente.")}</p>` : ""}${guidance.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${[...new Set(guidance)].map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}</div><div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
+  target.innerHTML = `<div class="between connections-heading"><button class="button" type="button" data-verify>${t("Verify connections", "Verificar conexiones")}</button></div><div data-setup role="status"><strong>${t("Saved settings", "Configuración guardada")}</strong><ul>${checklist.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>${held ? `<p class="notice">${t("Held email messages", "Mensajes de correo retenidos")} · ${held >= 100 ? "100+" : held}. ${t("Automatic retries stopped. Review delivery history in Resend before sending anything manually.", "Se detuvieron los reintentos automáticos. Revisa el historial de entregas en Resend antes de enviar mensajes manualmente.")}</p>` : ""}${guidance.length ? `<div class="notice"><strong>${t("Needs attention", "Requiere atención")}</strong><ul>${[...new Set(guidance)].map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}</div><div data-connection-error></div><div class="connection-card"><div class="between"><h3>Google Calendar</h3><div class="connection-status"><span class="status-pill ${c.google.connected ? "good" : ""}">${c.google.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span>${c.google.connected && c.google.email ? `<span class="connection-email">${esc(c.google.email)}</span>` : ""}</div></div><p>${t("New meetings are added automatically to your main Google calendar.", "Las reuniones se añaden automáticamente a tu calendario principal de Google.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/google">${c.google.connected ? t("Reconnect Google", "Reconectar Google") : t("Connect Google", "Conectar Google")}</a>${c.google.connected ? `<button type="button" class="button danger" data-disconnect="google">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><div class="connection-card"><div class="between"><h3>iCloud Calendar</h3><span class="status-pill ${c.icloud.connected ? "good" : ""}">${c.icloud.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Connect directly for family-calendar conflicts using an Apple app-specific password.", "Conecta directamente para consultar conflictos del calendario familiar con una contraseña de aplicación de Apple.")}</p><form class="stack" data-icloud-form><div class="form-grid"><label class="field">${t("Apple Account email", "Correo de tu cuenta de Apple")}<input type="email" name="username" autocomplete="username" required></label><label class="field">${t("App-specific password", "Contraseña de aplicación")}<input type="password" name="password" autocomplete="new-password" required></label></div><div class="cluster"><button class="button" type="submit">${c.icloud.connected ? t("Update connection", "Actualizar conexión") : t("Connect iCloud", "Conectar iCloud")}</button>${c.icloud.connected ? `<button class="button danger" type="button" data-disconnect="icloud">${t("Disconnect", "Desconectar")}</button>` : ""}<a class="help-text" href="https://support.apple.com/102654" target="_blank" rel="noopener noreferrer">${t("Create an app-specific password", "Crear una contraseña de aplicación")} ↗</a></div></form></div><div class="connection-card"><div class="between"><h3>Zoom</h3><span class="status-pill ${c.zoom.connected ? "good" : ""}">${c.zoom.connected ? t("Connected", "Conectado") : t("Not connected", "Sin conectar")}</span></div><p>${t("Needed only for enabled Zoom meeting types.", "Solo es necesario para los tipos de reunión por Zoom habilitados.")}</p><div class="cluster"><a class="button" data-oauth href="/api/admin/connect/zoom">${c.zoom.connected ? t("Reconnect Zoom", "Reconectar Zoom") : t("Connect Zoom", "Conectar Zoom")}</a>${c.zoom.connected ? `<button type="button" class="button danger" data-disconnect="zoom">${t("Disconnect", "Desconectar")}</button>` : ""}</div></div><hr class="divider"><h3>${t("Calendars that block bookings", "Calendarios que bloquean reservas")}</h3><p class="help-text">${t("Calendar names come from Google or iCloud, including any symbols. Similar names can belong to different calendars. Only checked calendars block bookings.", "Los nombres vienen de Google o iCloud, incluidos sus símbolos. Nombres parecidos pueden corresponder a calendarios distintos. Solo los calendarios marcados bloquean reservas.")} ${t("Select your subscribed Proton calendar under Google. Subscription changes can take time to appear.", "Selecciona el calendario de Proton suscrito en Google. Los cambios de la suscripción pueden tardar en aparecer.")}</p><div class="calendar-list">${c.calendars.map((cal) => `<label class="check calendar-label"><input type="checkbox" data-calendar="${esc(cal.provider)}" value="${esc(cal.id)}" ${(cal.provider === "google" ? settings.googleCalendars : settings.icloudCalendars).includes(cal.id) ? "checked" : ""}><span>${esc(cal.name)}<small>${cal.provider === "google" ? "Google Calendar" : "iCloud"}</small></span></label>`).join("") || `<p class="help-text">${t("Connect a calendar account to choose blocking calendars.", "Conecta una cuenta de calendario para elegir los calendarios que bloquean horarios.")}</p>`}</div>${check("requireIcloud", t("Require iCloud conflict checking before accepting bookings", "Exigir la consulta de conflictos de iCloud antes de aceptar reservas"))}`;
   $("[data-verify]", target).addEventListener(
     "click",
     () => void connectionAction("/admin/verify", "POST", {}),
@@ -1009,11 +1230,60 @@ function clearMovePickers() {
   for (const picker of movePickers) picker.destroy();
   movePickers.clear();
 }
+function bookingRow(b: PublicBooking, zone: string, ended: boolean) {
+  const status =
+    ended && b.status === "confirmed"
+      ? t("Ended", "Finalizada")
+      : statusLabel(b.status);
+  const service = b.location || modeLabel(b.mode);
+  const date = (options: Intl.DateTimeFormatOptions) =>
+    esc(dateLabel(b.start, zone, options));
+  return `<details class="booking-row" data-booking="${esc(b.id)}" ${b.error ? "open" : ""}>
+    <summary>
+      ${ended || b.status === "cancelled" ? "" : `<span class="date-tile" aria-hidden="true">${date({ month: "short" })}<strong>${date({ day: "numeric" })}</strong></span>`}
+      <span class="booking-info"><strong>${esc(b.name)} · ${esc(b.typeName)}</strong>
+      <small>${esc(dateLabel(b.start, zone))} · ${esc(service)}</small></span>
+      <span class="status-pill ${!ended && b.status === "confirmed" ? "good" : b.status === "failed" ? "bad" : ""}">${esc(status)}</span>
+    </summary>
+    ${b.timezone !== zone ? `<p>${t("Guest time", "Hora del invitado")} · ${esc(dateLabel(b.start, b.timezone))} · ${esc(b.timezone)}</p>` : ""}
+    <p><a href="mailto:${esc(b.email)}">${esc(b.email)}</a></p>
+    ${b.error ? `<div class="notice error"><p>${esc(bookingIssue(b))}</p><small>${t("Diagnostic code", "Código de diagnóstico")}: ${esc(b.error)}</small></div>` : ""}
+    ${b.topic ? `<p class="topic">${esc(b.topic)}</p>` : ""}
+    ${ended ? "" : bookingActions(b)}<div data-booking-action="${esc(b.id)}"></div>
+  </details>`;
+}
 function renderBookings() {
   clearMovePickers();
   const saved: Settings = JSON.parse(baseline);
-  $("#panel-bookings", app).innerHTML =
-    `<section class="panel"><div class="between bookings-heading"><h2>${t("Upcoming and recent meetings", "Reuniones próximas y recientes")}</h2><button class="button" type="button" data-refresh-bookings>${t("Refresh", "Actualizar")}</button></div><div data-booking-error></div>${bookings.length ? bookings.map((b) => `<article class="booking-row"><div class="between"><h3>${esc(b.name)} · ${esc(b.typeName)}</h3><span class="status-pill ${b.status === "confirmed" ? "good" : b.status === "failed" ? "bad" : ""}">${esc(statusLabel(b.status))}</span></div><p>${esc(dateLabel(b.start, saved.timezone))} · ${esc(saved.timezone)}${b.timezone !== saved.timezone ? `<br>${t("Guest time", "Hora del invitado")} · ${esc(dateLabel(b.start, b.timezone))} · ${esc(b.timezone)}` : ""}<br>${esc(b.location || b.mode)} · <a href="mailto:${esc(b.email)}">${esc(b.email)}</a></p>${b.error ? `<div class="notice error"><p>${esc(bookingIssue(b))}</p><small>${t("Diagnostic code", "Código de diagnóstico")}: ${esc(b.error)}</small></div>` : ""}${b.topic ? `<p class="topic">${esc(b.topic)}</p>` : ""}${bookingActions(b)}<div data-booking-action="${esc(b.id)}"></div></article>`).join("") : `<div class="empty-state"><h3>${t("Your next conversation starts here.", "Tu próxima conversación empieza aquí.")}</h3><p>${t("Bookings will appear here as people reserve your time.", "Las reservas aparecerán aquí cuando alguien elija un horario.")}</p></div>`}</section>`;
+  const panel = $("#panel-bookings", app);
+  const open = new Set(
+    $$<HTMLDetailsElement>("details[open][data-booking]", panel).map(
+      (row) => row.dataset.booking,
+    ),
+  );
+  const now = Date.now();
+  const upcoming: string[] = [],
+    past: string[] = [],
+    cancelled: string[] = [];
+  for (const b of bookings) {
+    const ended = hasEnded(b, now);
+    const rows = b.status === "cancelled" ? cancelled : ended ? past : upcoming;
+    rows.push(bookingRow(b, saved.timezone, ended));
+  }
+  const historyDays = saved.pastMeetingDays ?? PAST_MEETING_DAYS[0];
+  panel.innerHTML = `<div class="admin-layout"><section class="panel">
+    <div class="between bookings-heading"><div><h2>${t("Upcoming meetings", "Próximas reuniones")}</h2><small>${esc(saved.timezone)}</small></div><button class="button" type="button" data-refresh-bookings>${t("Refresh", "Actualizar")}</button></div>
+    <div data-booking-error></div>
+    ${upcoming.join("") || `<p class="muted">${t("No upcoming meetings.", "No hay reuniones próximas.")}</p>`}
+  </section>
+  <details class="panel fold" data-past ${panel.querySelector("[data-past][open]") ? "open" : ""}>
+    <summary><h2>${t("Past meetings", "Reuniones anteriores")}</h2><small>${t(`Last ${historyDays} days`, `Últimos ${historyDays} días`)} <span class="status-pill">${past.length}</span></small></summary>
+    ${past.join("") || `<p>${t("No meetings ended in this period.", "No terminó ninguna reunión en este periodo.")}</p>`}
+  </details>
+  ${cancelled.length ? `<section class="panel"><h2>${t("Cancelled meetings", "Reuniones canceladas")}</h2>${cancelled.join("")}</section>` : ""}
+  </div>`;
+  for (const row of $$<HTMLDetailsElement>("[data-booking]", panel))
+    if (open.has(row.dataset.booking)) row.open = true;
   $("[data-refresh-bookings]", app).addEventListener(
     "click",
     () => void refreshBookings(),
@@ -1078,15 +1348,18 @@ function renderBookings() {
     }),
   );
 }
+let bookingRead = 0;
 async function refreshBookings() {
+  const read = ++bookingRead;
   try {
     const result = (await api.request("/admin/bookings")) as {
       bookings: PublicBooking[];
     };
+    if (read !== bookingRead) return;
     bookings = result.bookings;
     renderBookings();
   } catch (e) {
-    showError($("[data-booking-error]", app), e);
+    if (read === bookingRead) showError($("[data-booking-error]", app), e);
   }
 }
 async function cancelBooking(id: string) {
@@ -1122,6 +1395,8 @@ async function save() {
   if (invalid) {
     const panel = invalid.closest("[role=tabpanel]");
     tabs.select(panel?.id.replace("panel-", "") || "settings");
+    const details = invalid.closest("details");
+    if (details) details.open = true;
     invalid.reportValidity();
     return;
   }
@@ -1153,9 +1428,13 @@ async function save() {
       // produces a conflict; never bypass the server's revision check.
       result = await write(merged, current.revision);
     }
+    const previous: Settings = JSON.parse(baseline);
     const retentionChanged =
+      result.settings.pastMeetingDays !== previous.pastMeetingDays ||
       result.settings.cancelledBookingRetentionDays !==
-      JSON.parse(baseline).cancelledBookingRetentionDays;
+        previous.cancelledBookingRetentionDays;
+    if (retentionChanged) bookings = [];
+    weekDraft = [...result.settings.hours];
     settings = result.settings;
     revision = result.revision;
     baseline = JSON.stringify(settings);
@@ -1228,6 +1507,7 @@ async function logout(everywhere = false) {
     return;
   }
   clearMovePickers();
+  bookingRead++;
   bookings = [];
   baseline = JSON.stringify(settings);
   await login();
@@ -1277,10 +1557,12 @@ async function login() {
   );
 }
 async function loadDashboard() {
+  bookingRead++;
   const result = (await api.request("/admin/settings")) as {
     settings: Settings;
     revision: number;
   };
+  weekDraft = [...result.settings.hours];
   settings = result.settings;
   settings.locations.forEach((location) => {
     location.instructions ??= { en: "", es: "" };

@@ -58,13 +58,19 @@ export async function checkSettingsEnhancements(
       .getByRole("button", { name: "All changes saved", exact: true })
       .waitFor();
   };
+  async function expandSettings() {
+    for (const id of ["booking-page", "reminders", "connections"])
+      await page.locator("#" + id + " > summary").press("Enter");
+  }
   const reload = async () => {
     await page.reload();
     await page.locator("#panel-settings").waitFor({ state: "visible" });
+    await expandSettings();
   };
   try {
     await page.goto(base + "/admin/");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expandSettings();
     assert.equal(
       await page
         .locator(
@@ -92,8 +98,9 @@ export async function checkSettingsEnhancements(
     assert.deepEqual(
       await page.locator("#panel-settings h2").allTextContents(),
       [
-        "Your booking page",
         "Booking boundaries",
+        "Bookings view",
+        "Your booking page",
         "Reminders",
         "Automatic blackouts",
         "Calendar connections",
@@ -224,6 +231,7 @@ export async function checkSettingsEnhancements(
       "Fixture & Brand",
     );
     await page.getByRole("tab", { name: "Meeting types", exact: true }).click();
+    await page.locator("#location-heading-0").click();
     await page
       .locator('[data-setting="locations.0.instructions.en"]')
       .fill("Use the side door.\nRing once.");
@@ -438,14 +446,16 @@ export async function checkSettingsEnhancements(
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(base + "/es/admin/");
     await page.locator("#panel-settings").waitFor({ state: "visible" });
+    await expandSettings();
     await expect(page.locator(".wordmark")).toHaveAccessibleName(
       "Fixture & Brand",
     );
     assert.deepEqual(
       await page.locator("#panel-settings h2").allTextContents(),
       [
-        "Tu página de reservas",
         "Límites de reserva",
+        "Vista de reservas",
+        "Tu página de reservas",
         "Recordatorios",
         "Bloqueos automáticos",
         "Conexiones de calendario",
@@ -471,6 +481,7 @@ export async function checkSettingsEnhancements(
       .screenshot({ path: "work/frontend/reminders-es-mobile-dark.png" });
     await page.goto(base + "/admin/");
     await page.locator("#panel-settings").waitFor({ state: "visible" });
+    await expandSettings();
     await page
       .getByRole("button", { name: "Remove logo", exact: true })
       .click();
