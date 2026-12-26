@@ -20,8 +20,10 @@ fragment and use a bearer header for reads, including rescheduling availability.
 Guest names, email addresses, topics, and management credentials are never put in
 browser storage. Only appearance and the last admin tab are stored as browser preferences.
 
+Bookings uses the saved history window. The Worker filters before the row limit and checks the end time again before accepting an owner change. The weekly editor keeps disabled intervals in memory until save so a toggle can be undone. Only active intervals are sent to the Worker.
+
 The pinned Dust Wave admin-shell supplies API requests, accessible responsive
-tabs, dirty-button state, unsaved-change guards, and Turnstile sizing. The local
+tabs, field help, dirty-button state, unsaved-change guards, and Turnstile sizing. The local
 declarations describe the inspected exports; they add no second implementation.
 The stylesheet imports the shared layout/stack mixins and keeps all scheduler
 tokens and composition local. [The build](../scripts/build.mjs) compiles SCSS

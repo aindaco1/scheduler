@@ -445,6 +445,7 @@ try {
   await page.goto(base + "/admin/");
   await page.getByRole("heading", { name: "Your schedule" }).waitFor();
   await axe("admin bookings");
+  await page.locator(".booking-row > summary").first().press("Enter");
   await page.getByRole("button", { name: "Reschedule", exact: true }).click();
   const ownerMoveForm = page.locator("[data-move-form]");
   const moveInput = ownerMoveForm.locator("[name=start]");
@@ -587,11 +588,25 @@ try {
   await axe("admin provider recovery");
   booking.error = undefined;
   await page.getByRole("tab", { name: "Availability", exact: true }).click();
+  const monday = page.locator('[data-day="1"]');
+  await monday.press("Space");
+  assert.equal(await monday.isChecked(), false);
+  await monday.press("Space");
+  assert.equal(await page.locator("[data-save]").isDisabled(), true);
+  await page.locator('[data-add-range="1"]').click();
+  const tuesday = page.locator('[data-day="2"]');
+  for (const toggle of [monday, tuesday, monday, tuesday])
+    await toggle.press("Space");
+  assert.equal(await page.locator("[data-delete-range]").count(), 2);
+  await page.locator("[data-delete-range]").last().click();
+  assert.equal(await page.locator("[data-save]").isDisabled(), true);
+  await page.locator("#recurring > summary").click();
+  await page.locator("#temporary > summary").click();
   const until = page.locator('[data-setting="hours.0.end"]');
   assert.equal(await until.getAttribute("type"), "time");
   assert.equal(await until.inputValue(), "00:00");
   await page
-    .locator(".hours-row")
+    .locator(".weekly-day")
     .first()
     .screenshot({ path: "work/frontend/until-picker-desktop.png" });
   await until.fill("23:30");
@@ -722,6 +737,7 @@ try {
   assert.ok(saved.settings.googleCalendars.includes("fixture-work"));
   await axe("admin availability");
   await page.getByRole("tab", { name: "Meeting types", exact: true }).click();
+  await page.locator("#location-heading-0").click();
   const locationUntil = page.locator(
     '[data-setting="locations.0.hours.0.end"]',
   );
@@ -735,6 +751,7 @@ try {
   assert.equal(saved.settings.locations[0].hours[0].end, "22:00");
   await axe("admin meeting types");
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await page.locator("#holidays > summary").click();
   const holidaySetting = page.getByRole("checkbox", {
     name: "Block U.S. federal holidays",
     exact: true,
@@ -751,6 +768,7 @@ try {
   await page
     .locator("[data-holiday-settings]")
     .screenshot({ path: "work/frontend/federal-holidays-desktop.png" });
+  await page.locator("#connections > summary").click();
   await page.getByLabel("Apple Account email").fill("owner@example.test");
   await page
     .getByLabel("App-specific password", { exact: true })
@@ -830,13 +848,13 @@ try {
     fullPage: true,
   });
   await page.setViewportSize({ width: 360, height: 800 });
-  await page
-    .getByLabel("Dashboard section", { exact: true })
-    .selectOption("availability");
+  await page.locator("#tab-availability").click();
   await page.reload();
   await page.locator("#panel-availability").waitFor({ state: "visible" });
   assert.equal(
-    await page.getByLabel("Dashboard section", { exact: true }).inputValue(),
+    await page
+      .locator("[role=tab][aria-selected=true]")
+      .getAttribute("data-tab"),
     "availability",
   );
   assert.equal(await page.locator("#panel-availability").isVisible(), true);
@@ -848,7 +866,7 @@ try {
   );
   await axe("admin mobile");
   await page
-    .locator(".hours-row")
+    .locator(".weekly-day")
     .first()
     .screenshot({ path: "work/frontend/until-picker-mobile.png" });
   await page.setViewportSize({ width: 320, height: 800 });
@@ -859,7 +877,7 @@ try {
     false,
   );
   await page
-    .locator(".hours-row")
+    .locator(".weekly-day")
     .first()
     .screenshot({ path: "work/frontend/until-picker-320.png" });
   await page.setViewportSize({ width: 360, height: 800 });
@@ -867,12 +885,12 @@ try {
   await page.goto(base + "/es/admin/");
   await page.locator("#panel-availability").waitFor({ state: "visible" });
   assert.equal(
-    await page.getByLabel("Sección del panel", { exact: true }).inputValue(),
+    await page
+      .locator("[role=tab][aria-selected=true]")
+      .getAttribute("data-tab"),
     "availability",
   );
-  await page
-    .getByLabel("Sección del panel", { exact: true })
-    .selectOption("settings");
+  await page.locator("#tab-settings").click();
   assert.equal(
     await page
       .getByLabel("Antelación mínima (horas)", { exact: true })
@@ -888,6 +906,7 @@ try {
   await page
     .locator("[data-booking-rules]")
     .screenshot({ path: "work/frontend/booking-rules-es-mobile-dark.png" });
+  await page.locator("#holidays > summary").click();
   const spanishHolidaySetting = page.getByRole("checkbox", {
     name: "Bloquear los feriados federales de EE. UU.",
     exact: true,
@@ -905,9 +924,8 @@ try {
     .getByRole("button", { name: "Cambios guardados", exact: true })
     .waitFor();
   assert.equal(saved.settings.blockUsFederalHolidays, false);
-  await page
-    .getByLabel("Sección del panel", { exact: true })
-    .selectOption("availability");
+  await page.locator("#tab-availability").click();
+  await page.locator("#temporary > summary").click();
   await page.locator("[data-whole-scope]").selectOption("in-person");
   await axe("Spanish scoped blackouts mobile");
   assert.equal(
@@ -923,9 +941,8 @@ try {
     .locator(".blackout-row")
     .first()
     .screenshot({ path: "work/frontend/blackout-period-es-mobile-dark.png" });
-  await page
-    .getByLabel("Sección del panel", { exact: true })
-    .selectOption("bookings");
+  await page.locator("#tab-bookings").click();
+  await page.locator(".booking-row > summary").first().click();
   await page
     .getByRole("button", { name: "Cambiar horario", exact: true })
     .click();
@@ -1009,6 +1026,7 @@ try {
   await travelPage
     .getByRole("tab", { name: "Availability", exact: true })
     .click();
+  await travelPage.locator("#temporary > summary").click();
   const rangeIndex = settings.blackouts.length;
   await travelPage.locator("[data-whole-date]").fill("2026-10-31");
   await travelPage.locator("[data-whole-end]").fill("2026-11-02");
@@ -1091,6 +1109,7 @@ try {
     .getByRole("tab", { name: "Settings", exact: true })
     .click();
   await preferencePage.locator("#panel-settings").waitFor({ state: "visible" });
+  await preferencePage.locator("#other > summary").click();
   await preferencePage.locator("[data-logout-all]").click();
   await preferencePage.getByRole("dialog").getByText("Go back").click();
   assert.ok(await preferencePage.locator("[data-logout-all]").isVisible());

@@ -1,4 +1,5 @@
 import { calendarLocation } from "./booking-location";
+import { hasEnded, PAST_MEETING_DAYS } from "./booking-history";
 import { localizedText, streetAddress } from "./text";
 import { meetingGap, normalizePreferences } from "./gap-policy";
 import { DurableObject } from "cloudflare:workers";
@@ -136,6 +137,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       location.instructions ??= { en: "", es: "" };
     });
     current.settings.blockUsFederalHolidays ??= false;
+    current.settings.pastMeetingDays ??= PAST_MEETING_DAYS[0];
     current.settings.cancelledBookingRetentionDays ??=
       DEFAULT_CANCELLED_BOOKING_RETENTION_DAYS;
     current.settings.reminderHours = reminderSchedule.parse(
@@ -676,6 +678,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     for (const key of [
       "defaultGaps",
       "spanishEnabled",
+      "pastMeetingDays",
       "cancelledBookingRetentionDays",
     ] as const)
       if (!Object.hasOwn(value as object, key))
@@ -757,6 +760,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
   }
   ownerAvailability(id: string, from: number, to: number) {
     const b = this.booking(id);
+    this.requireOpenMeeting(b);
     if (b.status !== "confirmed") throw new AppError("booking_busy", 409);
     return this.listAvailability(b.typeId, b.locationId, from, to, b);
   }
@@ -1008,21 +1012,30 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
   }
   listBookings() {
     const now = Date.now();
-    const days = this.getSettings().settings.cancelledBookingRetentionDays;
+    const { pastMeetingDays, cancelledBookingRetentionDays: days } =
+      this.getSettings().settings;
     return {
       bookings: this.ctx.storage.sql
         .exec<{ data: string }>(
-          // Filter before LIMIT so hidden cancellations cannot displace meetings.
+          // Prioritize upcoming meetings before the cap, then newest history.
           // Legacy cancellations predate cancelledAt; updated is their best
           // available completion time. This only changes dashboard visibility.
-          "SELECT data FROM bookings WHERE (status!='cancelled' AND end>?) OR (status='cancelled' AND ?>0 AND coalesce(json_extract(data,'$.cancelledAt'),json_extract(data,'$.updated'),json_extract(data,'$.created'),0)>?) ORDER BY start LIMIT 200",
-          now - 30 * 86_400_000,
+          `SELECT data FROM bookings
+           WHERE (status!='cancelled' AND end>?)
+              OR (status='cancelled' AND ?>0 AND coalesce(json_extract(data,'$.cancelledAt'),json_extract(data,'$.updated'),json_extract(data,'$.created'),0)>?)
+           ORDER BY CASE WHEN status!='cancelled' AND end>? THEN start END ASC NULLS LAST, start DESC
+           LIMIT 200`,
+          now - pastMeetingDays * 86_400_000,
           days,
           now - days * 86_400_000,
+          now,
         )
         .toArray()
         .map((r) => this.present(JSON.parse(r.data))),
     };
+  }
+  private requireOpenMeeting(b: Booking) {
+    if (hasEnded(b)) throw new AppError("management_closed", 403);
   }
   async cancel(id: string, token: string, admin = false, message = "") {
     const initial = await this.authorizedBooking(id, token, admin),
@@ -1037,6 +1050,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         throw new AppError("request_changed", 409);
       return { booking: this.present(b) };
     }
+    if (admin) this.requireOpenMeeting(b);
     if (
       b.status !== "confirmed" &&
       b.status !== "failed" &&
@@ -1089,6 +1103,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         throw new AppError("request_changed", 409);
       return { booking: this.present(initial) };
     }
+    if (admin) this.requireOpenMeeting(initial);
     if (!admin && Date.now() > initial.start - s.cancelHours * 3_600_000)
       throw new AppError("management_closed", 403);
     if (initial.status !== "confirmed") throw new AppError("booking_busy", 409);
@@ -1116,6 +1131,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       end + 86_400_000,
     );
     const b = this.booking(id);
+    if (admin) this.requireOpenMeeting(b);
     if (!admin && Date.now() >= b.start - s.cancelHours * 3_600_000)
       throw new AppError("management_closed", 403);
     if (

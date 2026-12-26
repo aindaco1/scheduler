@@ -46,7 +46,7 @@ export async function checkSharing(
           prefix +
           "/admin/?slot=private-time&location=private-location#private",
       );
-      await page.locator(".mobile-tabs select").selectOption("types");
+      await page.locator("#tab-types").click();
       const button = page.locator('[data-copy-meeting="conversation"]');
       await button.click();
       assert.deepEqual(await page.evaluate(() => window.copiedLinks), [
@@ -100,7 +100,7 @@ export async function checkSharing(
     }
     settings.spanishEnabled = false;
     await page.goto(base + "/es/admin/");
-    await page.locator(".mobile-tabs select").selectOption("types");
+    await page.locator("#tab-types").click();
     await page.locator('[data-copy-meeting="conversation"]').click();
     assert.deepEqual(await page.evaluate(() => window.copiedLinks), [
       base + bookingPath + "?type=conversation",

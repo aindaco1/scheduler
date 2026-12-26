@@ -622,7 +622,7 @@ select.field-control {
   font-size: 2.5rem;
 }
 .admin-hero {
-  padding-block: 2.5rem 1.5rem;
+  padding-block: 1.5rem 1rem;
 }
 .admin-hero h1 {
   font-size: 2.6rem;
@@ -648,31 +648,179 @@ select.field-control {
 }
 .admin-tabs {
   display: flex;
-  gap: 0.4rem;
+  gap: 1.75rem;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 1.5rem;
-  padding-bottom: 0.75rem;
-}
-.admin-tabs [role="tab"] {
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  padding: 0.65rem 0.9rem;
-  font-size: 0.87rem;
-  font-weight: 600;
-}
-.admin-tabs [role="tab"][aria-selected="true"] {
-  background: var(--strong);
-  color: var(--page);
-}
-.mobile-tabs {
-  display: none;
   margin-bottom: 1rem;
+  [role="tab"] {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 0.5rem 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    &[aria-selected="true"] {
+      color: var(--ink);
+      border-color: currentColor;
+    }
+  }
 }
 .admin-layout {
   display: grid;
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+}
+.admin-layout .panel {
+  padding: clamp(0.875rem, 2vw, 1.25rem);
+}
+.admin-layout textarea {
+  min-height: 5rem;
+}
+.admin-layout small,
+.booking-row small {
+  display: block;
+  font-weight: 450;
+}
+.fold > summary,
+.booking-row > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+  &:after {
+    content: "";
+    flex: none;
+    width: 0.46rem;
+    height: 0.46rem;
+    margin: 0 0.25rem 0.2rem 0;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  > h2,
+  .booking-info {
+    flex: 1;
+    margin: 0;
+  }
+  > small {
+    text-align: end;
+  }
+}
+:is(.fold, .booking-row)[open] > summary {
+  margin-bottom: 0.8rem;
+  &:after {
+    transform: rotate(225deg);
+  }
+}
+.admin-layout .preferences {
+  padding-block: 0;
+  > * + * {
+    border-top: 1px solid var(--border);
+  }
+  .fold[open] {
+    padding-bottom: 1rem;
+  }
+  summary {
+    min-height: 56px;
+  }
+  summary h2 {
+    font-size: 0.97rem;
+  }
+}
+[data-booking-page] {
+  position: relative;
+  > .active-toggle {
+    position: absolute;
+    top: 6px;
+    right: 0;
+  }
+  summary {
+    margin-right: 7.5rem;
+  }
+}
+.rule-grid,
+.type-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem 1rem;
+  align-items: end;
+}
+.field-heading,
+.admin-settings__help,
+.admin-settings__help-button {
+  display: flex;
+  align-items: center;
+}
+.admin-settings__help-button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-block: -0.45rem;
+}
+.admin-settings__help-icon {
+  width: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.admin-settings__help-tooltip {
+  background: var(--ink);
+  color: var(--surface);
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  font-weight: 450;
+}
+.with-unit {
+  position: relative;
+  input {
+    padding-right: 5rem;
+  }
+  span {
+    position: absolute;
+    right: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-weight: 450;
+    pointer-events: none;
+  }
+}
+.weekly-day,
+.interval {
+  display: grid;
+  align-items: center;
+  gap: 0.5rem;
+}
+.weekly-day {
+  grid-template-columns: minmax(10rem, 1fr) 2fr 44px;
+  > .button {
+    grid-area: 1/3;
+  }
+  padding-block: 0.4rem;
+  border-top: 1px solid var(--border);
+  .active-toggle {
+    font-size: 0.9rem;
+  }
+}
+[data-week] {
+  margin-top: 1rem;
+}
+.interval {
+  grid-column: 2;
+  grid-template-columns: minmax(0, 10rem) auto minmax(0, 10rem) 44px;
+  justify-content: end;
+  input {
+    padding-inline: 0.35rem;
+  }
 }
 .admin-layout section > p {
   color: var(--muted);
@@ -688,7 +836,7 @@ select.field-control {
   padding: var(--editor-padding);
   border: 1px solid var(--border);
   border-radius: 10px;
-  margin-top: 1rem;
+  margin-top: 0.75rem;
 }
 .editor-card summary {
   font-weight: 650;
@@ -843,15 +991,27 @@ select.field-control {
   font-weight: 400;
 }
 .booking-row {
-  padding: 1.25rem 0;
+  padding: 0.85rem 0;
   border-top: 1px solid var(--border);
 }
-.booking-row:first-child {
-  border-top: 0;
+.date-tile {
+  min-width: 3rem;
+  text-align: center;
+  border-radius: 8px;
+  padding: 0.4rem;
+  background: var(--soft);
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 600;
+  strong {
+    display: block;
+    font-size: 1rem;
+  }
 }
-.booking-row h3 {
-  margin: 0;
+.bookings-heading h2 {
+  margin-bottom: 0.2rem;
 }
+
 .booking-row p {
   font-size: 0.88rem;
   margin: 0.5rem 0;
@@ -960,10 +1120,28 @@ select.field-control {
     flex: 1 0 auto;
   }
   .admin-tabs {
-    display: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    [role="tab"] {
+      border: 0;
+      border-radius: 7px;
+      font-size: 0.84rem;
+      &[aria-selected="true"] {
+        background: var(--strong);
+        color: var(--page);
+      }
+    }
   }
-  .mobile-tabs {
-    display: block;
+  .rule-grid,
+  .type-rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .type-rules > label {
+    grid-column: 1/-1;
   }
   .editor-card {
     --editor-padding: 1rem;
@@ -1099,9 +1277,7 @@ legend {
 .bilingual-fields.single-language {
   grid-template-columns: minmax(0, 1fr);
 }
-.gap-editor {
-  align-items: center;
-}
+
 .logo-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 160px;
@@ -1166,14 +1342,72 @@ legend {
   font-weight: inherit;
   letter-spacing: inherit;
 }
-.booking-page-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  h2 {
-    margin: 0;
+@media (max-width: 640px) {
+  .weekly-day {
+    grid-template-columns: 1fr auto;
+    > .button {
+      grid-area: 1/2;
+    }
+  }
+  .interval {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr auto 1fr;
+    &:has(.button) {
+      grid-template-columns: 1fr auto 1fr 44px;
+    }
+    gap: 0.35rem;
+  }
+  .rule-grid {
+    grid-template-columns: 1fr;
+  }
+  .rule-grid .quantity {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 38%);
+  }
+  .with-unit input {
+    padding-inline: 0.45rem 3rem;
+    appearance: textfield;
+  }
+  .with-unit input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .with-unit span {
+    right: 0.4rem;
+    font-size: 0.75rem;
+  }
+  .booking-row > summary {
+    .date-tile {
+      display: none;
+    }
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.4rem;
+    &:after {
+      grid-area: 1/2;
+    }
+    .status-pill {
+      justify-self: start;
+    }
+  }
+}
+@media (max-width: 410px) {
+  .interval:has(.button) {
+    grid-template-columns: 1fr auto 1fr;
+    .button {
+      grid-column: 1/-1;
+      justify-self: end;
+      width: 44px;
+    }
+  }
+  .type-rules {
+    grid-template-columns: 1fr;
+  }
+  .weekly-day input[type="time"] {
+    padding-inline: 0.125rem;
+  }
+  .preferences summary small {
+    max-width: 43%;
   }
 }
 .active-toggle {
@@ -1290,9 +1524,6 @@ legend {
   scroll-margin-block: 1rem 5rem;
 }
 
-.duration-label {
-  white-space: nowrap;
-}
 [data-reminder-settings] > .help-text {
   margin-top: 0.65rem;
 }
@@ -1322,12 +1553,18 @@ legend {
 
 .meeting-share {
   --share-surface: var(--surface);
-  --share-radius: .75rem;
+  --share-radius: 0.75rem;
   --share-corner: 1.25rem;
   --share-action: var(--action);
   --share-on-action: var(--on-action);
   --share-weight: 680;
   --share-ink: var(--ink);
   margin-top: 1rem;
-  [data-share-open] { background: transparent; color: inherit; border: 1px solid var(--strong); border-radius: .75rem; padding: .5rem 1rem; }
+  [data-share-open] {
+    background: transparent;
+    color: inherit;
+    border: 1px solid var(--strong);
+    border-radius: 0.75rem;
+    padding: 0.5rem 1rem;
+  }
 }

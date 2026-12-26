@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show upcoming meetings first and collapse read-only history. Settings → Bookings view defaults to seven days with a 30-day option. Cancelled meetings keep their separate timer. The server rejects new owner changes once a meeting has ended.
+- Group weekly intervals by day, keep meeting types and locations expandable, and add compact fields with inline units, keyboard-accessible help and two rows of tabs on phones.
+
 - Update the iCloud XML validator to SAX 2.0.0 with its bundled TypeScript definitions. Add checks for unbound namespaces, mismatched tags and incomplete trailing markup.
 - Update Playwright to 1.66.1, Sass to 2.2.0, TypeScript to 7.1.2 and Wrangler to 4.176.1. Keep the standalone Sass compiler separate from Vite’s optional Sass 1 integration and check the installed dependency tree in CI.
 - Refresh the guides for 1.0.13 and preserve earlier status entries in [release history](docs/history/release-notes-2026.md).
