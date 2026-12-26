@@ -73,6 +73,12 @@ async function setup(reminderHours = [24], hostName = "Your name") {
     accountId: "fixture-google-owner",
   });
   await runInDurableObject(stub, (_instance, state) => {
+    // These tests drive alarms explicitly. Keep the emulator's wall clock
+    // from dispatching a second batch while the next mock is being installed.
+    const schedule = state.storage.setAlarm.bind(state.storage);
+    vi.spyOn(state.storage, "setAlarm").mockImplementation((when, options) =>
+      schedule(Math.max(+when, Date.now() + 60_000), options),
+    );
     const settings = defaultSettings(hostName);
     settings.reminderHours = reminderHours;
     settings.enabled = true;
