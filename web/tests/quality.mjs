@@ -17,9 +17,15 @@ async function checkSelectFocus(page, base, bookingPath) {
       String(control),
     );
   }
-  async function choose(control, value) {
-    // selectOption alone doesn't exercise the pointer path.
-    await control.click();
+  async function choose(control, value, label) {
+    if (label) await label.tap();
+    else await control.click();
+    await expectRing(control, false);
+    // selectOption changes the value without dismissing the native popup.
+    // Close it by pointer so the next key goes to the page on every platform.
+    if (await control.evaluate((el) => el.matches(":open"))) {
+      await control.click();
+    }
     await control.selectOption(value);
   }
 
@@ -37,7 +43,7 @@ async function checkSelectFocus(page, base, bookingPath) {
   await expectRing(zone, false);
   await page.keyboard.press("Shift+Tab");
   await expectRing(location, true);
-  await location.click();
+  await choose(location, "studio");
   await expectRing(location, false);
   await page.keyboard.press("ArrowUp");
   await expectRing(location, true);
@@ -45,8 +51,7 @@ async function checkSelectFocus(page, base, bookingPath) {
   await page.goto(base + "/es/admin/");
   await page.locator("#tab-settings").click();
   const history = page.locator("#past-window");
-  await page.locator('label[for="past-window"]').tap();
-  await history.selectOption("30");
+  await choose(history, "30", page.locator('label[for="past-window"]'));
   await expectRing(history, false);
   await page.emulateMedia({ forcedColors: "active" });
   await expectRing(history, true);
