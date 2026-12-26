@@ -751,7 +751,12 @@ describe("Coordinator recovery after overlapping actions and partial provider re
 
       const config = await stub.getSettings();
       await stub.updateSettings(
-        { ...config.settings, name: "Changed owner name", cancelHours: 48 },
+        {
+          ...config.settings,
+          name: "Changed owner name",
+          brand: { ...config.settings.brand, name: "Changed brand" },
+          cancelHours: 48,
+        },
         config.revision,
       );
       await retainAndRunNow(stub, kind);
@@ -774,6 +779,54 @@ describe("Coordinator recovery after overlapping actions and partial provider re
       ).toMatchObject({ status: "confirmed", error: undefined });
     },
   );
+
+  it("rechecks the original delivery window after decryption, even for interrupted attempts", async () => {
+    const { stub } = await confirmAndQueueMail();
+    await retainAndRunNow(stub, "confirmed");
+    fetchMock
+      .get("https://api.resend.com")
+      .intercept({ path: "/emails", method: "POST" })
+      .reply(503, {});
+    await runDurableObjectAlarm(stub);
+    const [job] = await jobs(stub);
+    expect(job.attempts).toBe(1);
+    const start = job.firstAttemptAt!;
+    const cutoff = start + 23 * 3_600_000;
+    await runInDurableObject(stub, async (instance, state) => {
+      await state.storage.deleteAlarm();
+      const clock = vi.spyOn(Date, "now");
+      const send = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(Response.json({ id: "fixture" }));
+      const retry = (patch: Partial<StoredJob> = {}) =>
+        (
+          instance as unknown as { processEmail(job: StoredJob): Promise<void> }
+        ).processEmail({ ...job, ...patch });
+      const held = { code: "email_needs_attention" };
+      try {
+        for (const now of [start - 1, cutoff, cutoff + 1, start + day]) {
+          clock.mockReturnValue(now);
+          await expect(retry()).rejects.toMatchObject(held);
+        }
+        clock.mockReturnValueOnce(cutoff - 1).mockReturnValue(cutoff);
+        await expect(retry()).rejects.toMatchObject(held);
+        clock.mockReturnValue(cutoff - 1);
+        await expect(
+          retry({ firstAttemptAt: undefined }),
+        ).rejects.toMatchObject(held);
+        await expect(retry({ payload: undefined })).rejects.toMatchObject(held);
+        await expect(
+          retry({ attempts: 0, firstAttemptAt: cutoff }),
+        ).rejects.toMatchObject(held);
+        expect(send).not.toHaveBeenCalled();
+        await retry({ attempts: 0 });
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        send.mockRestore();
+        clock.mockRestore();
+      }
+    });
+  });
 
   it("holds permanent Resend rejections without repeating delivery attempts", async () => {
     const { stub, created } = await confirmAndQueueMail();

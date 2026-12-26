@@ -6,7 +6,11 @@ import { DurableObject } from "cloudflare:workers";
 import { prepareResendEmail } from "@dustwave/worker-core/email";
 import { Temporal } from "@js-temporal/polyfill";
 import { ResendApiError } from "@dustwave/worker-core/resend";
-import { outboxRetryDelayMs } from "@dustwave/worker-core/outbox";
+import {
+  OutboxRetryWindowClosed,
+  outboxProviderAttemptStart,
+  outboxRetryDelayMs,
+} from "@dustwave/worker-core/outbox";
 import {
   AppError,
   bookingInput,
@@ -70,6 +74,24 @@ interface Job {
   sender?: string;
   terminal?: boolean;
 }
+// Scheduler persists milliseconds. Only the shared provider-window check needs ISO.
+function checkMailWindow(job: Job) {
+  if (job.firstAttemptAt === undefined && job.attempts === 0 && !job.sender)
+    return;
+  if (!job.payload || !job.sender || !Number.isSafeInteger(job.firstAttemptAt))
+    throw new AppError("email_needs_attention", 503);
+  try {
+    outboxProviderAttemptStart(
+      { firstProviderAttemptAt: new Date(job.firstAttemptAt!).toISOString() },
+      new Date(Date.now()),
+    );
+  } catch (error) {
+    if (error instanceof OutboxRetryWindowClosed || error instanceof RangeError)
+      throw new AppError("email_needs_attention", 503);
+    throw error;
+  }
+}
+
 interface StoredConfig {
   settings: Settings;
   revision: number;
@@ -1479,10 +1501,8 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
     }
   }
   private async processEmail(job: Job) {
-    if (job.expires && Date.now() > job.expires) return;
-    // Resend deduplication expires. Stop automatic delivery rather than risk a duplicate after a day.
-    if (job.firstAttemptAt && Date.now() - job.firstAttemptAt > 23 * 3_600_000)
-      throw new AppError("email_needs_attention", 503);
+    if (job.expires && Date.now() >= job.expires) return;
+    checkMailWindow(job);
     if (job.bookingId) {
       const b = this.booking(job.bookingId);
       if (b.revision !== job.revision) return;
@@ -1516,7 +1536,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
         );
     }
     // Freeze the entire message before its first write: Resend retries require identical content.
-    if (!job.firstAttemptAt) {
+    if (job.firstAttemptAt === undefined) {
       const email = prepareResendEmail(
         await unseal<Email>(job.payload!, this.env, `mail:${job.id}`),
         { replyTo: this.env.EMAIL_REPLY_TO || this.env.ADMIN_EMAIL },
@@ -1554,6 +1574,7 @@ export class Scheduler extends DurableObject<RuntimeEnv> {
       )
         return;
     }
+    checkMailWindow(job);
     await sendEmail(email, this.env.RESEND_API_KEY, job.sender, job.id);
     if (job.bookingId) {
       const b = this.booking(job.bookingId);
