@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clarify Jev checks for pending confirmations and rescheduled meetings in both languages. Match owner reviews to the full request and grading policy so unrelated edits do not prompt repeat approvals.
 - Remove lingering outlines after clicking or tapping dropdowns in booking, rescheduling and the dashboard. Keep keyboard focus in place and show the outline for keyboard navigation and high contrast.
 - Show upcoming meetings first and collapse read-only history. Settings → Bookings view defaults to seven days with a 30-day option. Cancelled meetings keep their separate timer. The server rejects new owner changes once a meeting has ended.
 - Group weekly intervals by day, keep meeting types and locations expandable, and add compact fields with inline units, keyboard-accessible help and two rows of tabs on phones.
@@ -9,7 +10,7 @@
 - Update the iCloud XML validator to SAX 2.0.0 with its bundled TypeScript definitions. Add checks for unbound namespaces, mismatched tags and incomplete trailing markup.
 - Update Playwright to 1.66.1, Sass to 2.2.0, TypeScript to 7.1.2 and Wrangler to 4.176.1. Keep the standalone Sass compiler separate from Vite’s optional Sass 1 integration and check the installed dependency tree in CI.
 - Refresh the guides for 1.0.13 and preserve earlier status entries in [release history](docs/history/release-notes-2026.md).
-- Record the [owner’s review](docs/release-evidence/maintenance-2026-12-26.md#owner-decision) of the exact Spanish rescheduling email under the current Jev policy. The message, model and threshold are unchanged.
+- Record the [owner’s review](docs/release-evidence/maintenance-2026-12-26.md#owner-decision) of the exact Spanish rescheduling email under the December 26 maintenance policy.
 
 ## 1.0.13 — 2026-12-26
 
