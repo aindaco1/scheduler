@@ -1,6 +1,6 @@
 # Scheduler release status
 
-Updated December 26, 2026. [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13) is live at [scheduler.dustwave.xyz/alonso](https://scheduler.dustwave.xyz/alonso). The [changelog](../CHANGELOG.md) covers the six scheduling, owner and privacy improvements. See the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
+Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
@@ -9,6 +9,13 @@ Updated December 26, 2026. [Scheduler 1.0.13](https://github.com/aindaco1/schedu
 [MIT licensed](../LICENSE), one owner per deployment. Google creates events and sends invitations. Selected Google and direct iCloud calendars block time. Resend handles confirmations, changes and reminders. English is always available and Spanish is enabled by default. See the [installation guide](../README.md#installation-and-setup) and [fork guide](FORKING.md).
 
 ## Release verification
+
+### December 26 — owner dashboard
+
+- **Local** · Both dependency audits and `npm run check:offline` passed with 307 Worker tests, 40 admin and 84 public responsive checks. Coverage includes the seven-day default, 30-day option, split hours and read-only past meetings.
+- **CI** · [PR 63](https://github.com/aindaco1/scheduler/pull/63) passed its checks. [Trusted branch](https://github.com/aindaco1/scheduler/actions/runs/51973389571) and [trusted main](https://github.com/aindaco1/scheduler/actions/runs/51973802137) each completed 100 Jev questions with zero blocking findings.
+- **Deployment** · Worker `7343848c-7bd7-4547-aa05-dee272f382ee` from `ef2ecf0176cbf691d326cbabe70807ea1974c033` served 100% of traffic with the same namespace and `v1` writes. All 17 routes and 16 asset hashes passed [verification](release-evidence/dashboard-2026-12-26.md#production). The deployed UI was exercised with synthetic owner responses.
+- **Providers and recipients** · Two read-only availability checks returned HTTP 200. No live owner save, calendar write, invitation, email delivery or recipient test was initiated.
 
 ### December 26 — Dependabot updates
 
