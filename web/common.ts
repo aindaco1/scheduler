@@ -3,7 +3,7 @@ import { headerLogoMarkup, safeHttps } from "../worker/src/branding";
 export { safeHttps };
 import { escapeHtml, localizedText } from "../worker/src/text";
 import { AdminApiClient } from "@dustwave/admin-shell/api-client";
-import { responsiveTurnstileSize } from "@dustwave/admin-shell/turnstile";
+import { turnstileOptions } from "@dustwave/admin-shell/turnstile";
 import type { Settings, PublicBooking, Locale } from "../worker/src/model";
 import { LOGO_MAX_BYTES, LOGO_MAX_DIMENSION } from "../worker/src/logo-policy";
 
@@ -350,7 +350,7 @@ export async function mountTurnstile(
       action,
       language: locale,
       theme: "auto",
-      size: responsiveTurnstileSize(el),
+      ...turnstileOptions(el),
       callback: (token: string) => onChange(token),
       "expired-callback": () => onChange(""),
       "error-callback": () => {
