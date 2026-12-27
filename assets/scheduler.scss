@@ -585,9 +585,13 @@ select.field-control {
   }
 }
 .turnstile {
-  min-height: 65px;
+  line-height: 0;
+  width: min(100%, 300px);
+  min-width: 0;
   margin-top: 0.25rem;
-  max-width: 100%;
+  > p {
+    line-height: 1.5;
+  }
 }
 .manage-wrap {
   max-width: 650px;

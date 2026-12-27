@@ -6,6 +6,14 @@ Updated December 27, 2026. Production includes [temporary blackout editing](rele
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
+## Local verification update
+
+The booking and sign-in pages use Admin Shell 0.34.0 for interaction-only
+Turnstile. The offline suite and browser checks passed. The sign-in form was
+also checked with Cloudflare’s interactive test key at 320, 390 and 1440 CSS
+pixels. No live booking, sign-in request, Jev evaluation or release was made
+for this change.
+
 ## Scope and license
 
 [MIT licensed](../LICENSE), one owner per deployment. Google creates events and sends invitations. Selected Google and direct iCloud calendars block time. Resend handles confirmations, changes and reminders. English is always available and Spanish is enabled by default. See the [installation guide](../README.md#installation-and-setup) and [fork guide](FORKING.md).
