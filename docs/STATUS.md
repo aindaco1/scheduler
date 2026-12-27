@@ -6,19 +6,18 @@ Updated December 27, 2026. Production includes [temporary blackout editing](rele
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.
 
-## Local verification update
-
-The booking and sign-in pages use Admin Shell 0.34.0 for interaction-only
-Turnstile. The offline suite and browser checks passed. The sign-in form was
-also checked with Cloudflare’s interactive test key at 320, 390 and 1440 CSS
-pixels. No live booking, sign-in request, Jev evaluation or release was made
-for this change.
-
 ## Scope and license
 
 [MIT licensed](../LICENSE), one owner per deployment. Google creates events and sends invitations. Selected Google and direct iCloud calendars block time. Resend handles confirmations, changes and reminders. English is always available and Spanish is enabled by default. See the [installation guide](../README.md#installation-and-setup) and [fork guide](FORKING.md).
 
 ## Release verification
+
+### December 27 — Turnstile layout
+
+- **Local** · The offline suite and browser checks passed. Admin Shell 0.34.0 shows a challenge only when someone needs to interact.
+- **CI** · [Trusted main](https://github.com/aindaco1/scheduler/actions/runs/52138523132) passed the full check, including live Jev.
+- **Production** · The deployment of [9bec915](https://github.com/aindaco1/scheduler/commit/9bec9151bfc1b2527d8fea50ea7c13a4fc9b0da8) serves both languages. A first request during rollout referenced old scripts. Two subsequent passes matched all 15 built JavaScript and CSS files. The signed-out settings request returned 401. Zoom and in-person availability returned valid slots.
+- **Browser** · The live sign-in page loaded Turnstile. In an isolated browser with test keys, the automatic check used no height. The interactive widget fit at 320, 390 and 1440 CSS pixels. No appointment, sign-in email or calendar change was requested.
 
 ### December 27 — temporary blackouts
 
