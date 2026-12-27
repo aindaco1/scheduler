@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the schedule time zone with temporary blackouts. Require a choice of UTC offset for a repeated hour and retain the exact saved time when a field is unchanged.
+
 - Use the shared Design Core caret for booking, rescheduling and dashboard menus. Preserve native keyboard controls and the system indicator in forced colors.
 
 - Show retry, rejection, uncertain delivery, expired and superseded mail counts in Calendar connections. Keep message bodies, links and recipient addresses out of the diagnostic breakdown.
