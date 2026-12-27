@@ -79,9 +79,7 @@ let token = "";
 let challenge: { reset: () => void; remove: () => void } | undefined;
 initShell();
 const guard = mountUnsavedChangesGuard({
-  hasUnsavedChanges: () =>
-    logoUploading ||
-    (Boolean(settings) && JSON.stringify(settings) !== baseline),
+  hasUnsavedChanges: () => logoUploading || hasPendingSettings(),
 });
 const days = [
   t("Sunday", "Domingo"),
@@ -182,8 +180,16 @@ function localInput(instant: string | number, zone = currentZone()) {
     .toPlainDateTime()
     .toString({ smallestUnit: "minute" });
 }
+function hasPendingSettings() {
+  // An invalid wall time has no instant to put in settings yet.
+  return (
+    Boolean(settings) &&
+    (JSON.stringify(settings) !== baseline ||
+      Boolean(app.querySelector("[data-datetime]:invalid")))
+  );
+}
 function dirty() {
-  const changed = JSON.stringify(settings) !== baseline;
+  const changed = hasPendingSettings();
   const saveBar = $(".save-bar", app);
   saveBar.hidden = selectedTab === "bookings" && !changed;
   saveBar.classList.toggle("save-bar-inline", selectedTab === "bookings");
@@ -283,7 +289,7 @@ function render() {
 function onSetting(event: Event) {
   const el = event.target as
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-  if (!el.dataset.setting) return;
+  if (!el.dataset.setting || el.hasAttribute("data-datetime")) return;
   let value: unknown =
     el instanceof HTMLInputElement && el.type === "checkbox"
       ? el.checked
@@ -295,26 +301,6 @@ function onSetting(event: Event) {
     value = Number(el.value);
   if (el.dataset.unit)
     el.nextElementSibling!.textContent = quantityUnit(el.dataset.unit, value);
-  if (el.dataset.datetime !== undefined) {
-    let time = NaN;
-    try {
-      time = Temporal.PlainDateTime.from(el.value).toZonedDateTime(
-        settings.timezone,
-      ).epochMilliseconds;
-    } catch {}
-    const valid =
-      Number.isFinite(time) && localInput(time, settings.timezone) === el.value;
-    el.setCustomValidity(
-      valid
-        ? ""
-        : t(
-            "This local time does not exist. Choose another time.",
-            "Este horario local no existe. Elige otro horario.",
-          ),
-    );
-    if (!valid) return;
-    value = new Date(time).toISOString();
-  }
   // A time picker represents midnight as 00:00; an end belongs to the selected day's end.
   if (el.dataset.endOfDay !== undefined && value === "00:00") value = "24:00";
   const gapField = el.dataset.setting.match(/^types\.(\d+)\.gap$/);
@@ -474,18 +460,94 @@ function bindWeeklyHours() {
     }
   });
 }
+function blackoutTime(path: string, label: string) {
+  const value = localInput(String(get(path)), settings.timezone);
+  return `<div class="field" data-period><label class="field">${label}<input type="datetime-local" data-setting="${path}" data-datetime value="${value}" required aria-describedby="hint-${path}"></label><small class="help-text" id="hint-${path}" role="status"></small><select data-occurrence aria-label="${label} · ${t("UTC offset", "Desfase UTC")}" hidden></select></div>`;
+}
+
+function bindBlackout(group: HTMLElement) {
+  const input = $<HTMLInputElement>("input", group);
+  const choice = $<HTMLSelectElement>("select", group);
+  const hint = $("small", group);
+  const zone = settings.timezone;
+  const key = input.dataset.setting!;
+  const original = String(get(key));
+
+  function update(reset: boolean) {
+    let iso: string | undefined;
+    let message = "";
+    if (reset) choice.value = "";
+    choice.hidden = true;
+    if (input.value) {
+      const wall = Temporal.PlainDateTime.from(input.value);
+      const first = wall.toZonedDateTime(zone, { disambiguation: "earlier" });
+      const last = wall.toZonedDateTime(zone, { disambiguation: "later" });
+      const unchanged = localInput(original, zone) === input.value;
+      if (!first.toPlainDateTime().equals(wall)) {
+        message = t(
+          "This local time does not exist. Choose another time.",
+          "Este horario no existe. Elige otra hora.",
+        );
+      } else if (first.equals(last)) {
+        iso = unchanged ? original : first.toInstant().toString();
+      } else {
+        const saved = unchanged
+          ? Date.parse(original) >= last.epochMilliseconds
+            ? "later"
+            : "earlier"
+          : "";
+        const selected = choice.value || saved;
+        choice.hidden = false;
+        choice.replaceChildren(
+          new Option(t("Choose a time", "Elige una hora"), ""),
+          new Option(
+            `${t("First", "Primera")} · UTC${first.offset}`,
+            "earlier",
+          ),
+          new Option(`${t("Second", "Segunda")} · UTC${last.offset}`, "later"),
+        );
+        choice.value = selected;
+        if (!selected)
+          message = t(
+            "This time occurs twice. Choose which one.",
+            "Esta hora se repite. Elige cuál usar.",
+          );
+        else
+          iso =
+            selected === saved
+              ? original
+              : (selected === "later" ? last : first).toInstant().toString();
+      }
+    }
+    input.setCustomValidity(message);
+    hint.textContent = message || zone.replaceAll("_", " ");
+    if (iso) put(key, iso);
+  }
+  update(true);
+  input.oninput = () => {
+    update(true);
+    dirty();
+  };
+  choice.onchange = () => {
+    update(false);
+    dirty();
+  };
+}
+
 function renderAvailability() {
   $("#panel-availability", app).innerHTML =
-    `<div class="admin-layout"><section class="panel"><h2>${t("Weekly hours", "Horario semanal")}</h2><p>${t("Meetings must fit completely within these hours. Split overnight hours across two days.", "Las reuniones deben caber por completo en estas franjas. Divide los horarios nocturnos en dos días.")}</p><label class="field">${t("Schedule time zone", "Zona horaria de la agenda")}<select data-setting="timezone">${timezoneOptions(settings.timezone)}</select></label><div data-week>${weeklyHours()}</div></section><details class="panel fold" id="recurring"><summary><h2>${t("Recurring blackouts", "Bloqueos recurrentes")}</h2><small>${settings.recurringBlackouts.length}</small></summary><p>${t("Protect lunch, school runs, or any repeating time away. These override working hours.", "Protege la hora de comer, los trayectos al colegio o cualquier ausencia recurrente. Estos bloqueos tienen prioridad sobre el horario habitual.")}</p>${hours("recurringBlackouts", settings.recurringBlackouts, t("Recurring blackouts", "Bloqueos recurrentes"))}</details><details class="panel fold" id="temporary"><summary><h2>${t("Temporary blackouts", "Bloqueos temporales")}</h2><small>${settings.blackouts.length}</small></summary><p>${t("Block whole days or an exact period. These times are shown in", "Bloquea días completos o un periodo exacto. Estos horarios se muestran en")} <strong>${esc(settings.timezone)}</strong>.</p><div class="rows">${settings.blackouts.map((b, i) => `<div class="blackout-row">${field(`blackouts.${i}.label`, t("Label", "Nombre"))}${blackoutScope(b.scope, `blackouts.${i}.scope`)}<label class="field">${t("Starts", "Comienza")}<input type="datetime-local" data-setting="blackouts.${i}.start" data-datetime value="${localInput(b.start, settings.timezone)}" required></label><label class="field">${t("Ends", "Termina")}<input type="datetime-local" data-setting="blackouts.${i}.end" data-datetime value="${localInput(b.end, settings.timezone)}" required></label><button type="button" class="button" data-remove="blackouts" data-index="${i}" aria-label="${t("Remove blackout", "Eliminar bloqueo")} ${i + 1}">×</button></div>`).join("")}</div><div class="blackout-actions"><div class="cluster"><button class="button" type="button" data-add-blackout>+ ${t("Add period", "Añadir periodo")}</button></div><div class="blackout-day-actions" role="group" aria-labelledby="whole-days-heading" aria-describedby="whole-days-help"><h3 id="whole-days-heading">${t("Whole days", "Días completos")}</h3><p class="help-text" id="whole-days-help">${t("Both dates are included. Use the same date to block one day.", "Se incluyen ambas fechas. Usa la misma fecha para bloquear un solo día.")}</p><div class="cluster"><label class="field">${t("From date", "Desde el día")}<input type="date" data-whole-date required></label><label class="field">${t("Through date", "Hasta el día")}<input type="date" data-whole-end required></label>${blackoutScope("all")}<button class="button" type="button" data-add-day>+ ${t("Block dates", "Bloquear fechas")}</button></div></div></div></details></div>`;
+    `<div class="admin-layout"><section class="panel"><h2>${t("Weekly hours", "Horario semanal")}</h2><p>${t("Meetings must fit completely within these hours. Split overnight hours across two days.", "Las reuniones deben caber por completo en estas franjas. Divide los horarios nocturnos en dos días.")}</p><label class="field">${t("Schedule time zone", "Zona horaria de la agenda")}<select data-setting="timezone">${timezoneOptions(settings.timezone)}</select></label><div data-week>${weeklyHours()}</div></section><details class="panel fold" id="recurring"><summary><h2>${t("Recurring blackouts", "Bloqueos recurrentes")}</h2><small>${settings.recurringBlackouts.length}</small></summary><p>${t("Protect lunch, school runs, or any repeating time away. These override working hours.", "Protege la hora de comer, los trayectos al colegio o cualquier ausencia recurrente. Estos bloqueos tienen prioridad sobre el horario habitual.")}</p>${hours("recurringBlackouts", settings.recurringBlackouts, t("Recurring blackouts", "Bloqueos recurrentes"))}</details><details class="panel fold" id="temporary"><summary><h2>${t("Temporary blackouts", "Bloqueos temporales")}</h2><small>${settings.blackouts.length}</small></summary><p>${t("Block whole days or an exact period. These times are shown in", "Bloquea días completos o un periodo exacto. Estos horarios se muestran en")} <strong>${esc(settings.timezone)}</strong>.</p><div class="rows">${settings.blackouts.map((b, i) => `<div class="blackout-row">${field(`blackouts.${i}.label`, t("Label", "Nombre"))}${blackoutScope(b.scope, `blackouts.${i}.scope`)}${blackoutTime(`blackouts.${i}.start`, t("Starts", "Comienza"))}${blackoutTime(`blackouts.${i}.end`, t("Ends", "Termina"))}<button type="button" class="button" data-remove="blackouts" data-index="${i}" aria-label="${t("Remove blackout", "Eliminar bloqueo")} ${i + 1}">×</button></div>`).join("")}</div><div class="blackout-actions"><div class="cluster"><button class="button" type="button" data-add-blackout>+ ${t("Add period", "Añadir periodo")}</button></div><div class="blackout-day-actions" role="group" aria-labelledby="whole-days-heading" aria-describedby="whole-days-help"><h3 id="whole-days-heading">${t("Whole days", "Días completos")}</h3><p class="help-text" id="whole-days-help">${t("Both dates are included. Use the same date to block one day.", "Se incluyen ambas fechas. Usa la misma fecha para bloquear un solo día.")}</p><div class="cluster"><label class="field">${t("From date", "Desde el día")}<input type="date" data-whole-date required></label><label class="field">${t("Through date", "Hasta el día")}<input type="date" data-whole-end required></label>${blackoutScope("all")}<button class="button" type="button" data-add-day>+ ${t("Block dates", "Bloquear fechas")}</button></div></div></div></details></div>`;
+  $$<HTMLElement>("[data-period]", app).forEach(bindBlackout);
   bindWeeklyHours();
   $("[data-add-blackout]", app).addEventListener("click", () => {
-    const now = new Date();
-    now.setMinutes(0, 0, 0);
+    const now = Temporal.Now.zonedDateTimeISO(settings.timezone)
+      .round({ smallestUnit: "hour", roundingMode: "floor" })
+      .toInstant();
     settings.blackouts.push({
       id: `away-${crypto.randomUUID().slice(0, 8)}`,
       label: "",
-      start: now.toISOString(),
-      end: new Date(now.getTime() + 3600000).toISOString(),
+      start: now.toString(),
+      end: now.add({ hours: 1 }).toString(),
     });
     rerenderEditor();
   });
@@ -979,7 +1041,7 @@ function renderConnections() {
   );
   $$<HTMLButtonElement>("[data-disconnect]", target).forEach((button) =>
     button.addEventListener("click", async () => {
-      if (JSON.stringify(settings) !== baseline) {
+      if (hasPendingSettings()) {
         const message = $("[data-connection-error]", app);
         message.className = "notice error";
         message.setAttribute("role", "alert");

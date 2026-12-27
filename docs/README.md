@@ -43,6 +43,7 @@ Use this index to find the guide that owns a task. The root [README](../README.m
 - [Release status](STATUS.md): current deployment and the limits of its verification.
 - [Earlier release checks and investigations](history/release-notes-2026.md) preserve historical deployments, local results and verification limits.
 - [1.0.1 security audit](release-evidence/security-audit-1.0.1-2026-09-10.md): scope, findings, data inventory and isolated recovery rehearsal.
+- [Temporary blackout editing](release-evidence/blackout-2026-12-27.md) covers daylight-saving changes and traveling owners.
 - [Release evidence](release-evidence/): dated metrics and verification records, separated from research.
 - [December 26 shared select caret verification](release-evidence/caret-2026-12-26.md) covers the dropdown update, production assets and read-only availability.
 - [December 26 transactional email verification](release-evidence/email-implementation-2026-12-26.md) covers the five changes, trusted checks, deployment and recipient verification limits.

@@ -1,5 +1,7 @@
 # Scheduler release status
 
+December 27, 2026 · [Temporary blackout editing](release-evidence/blackout-2026-12-27.md) passed local fixture checks. CI, deployment and live acceptance are pending. No provider or recipient was contacted.
+
 Updated December 26, 2026. [Production](https://scheduler.dustwave.xyz/alonso) includes the [shared select caret](release-evidence/caret-2026-12-26.md), [transactional email changes](release-evidence/email-implementation-2026-12-26.md), [dropdown focus fix](release-evidence/focus-2026-12-26.md) and [dashboard update](release-evidence/dashboard-2026-12-26.md) following [Scheduler 1.0.13](https://github.com/aindaco1/scheduler/releases/tag/v1.0.13). See the [changelog](../CHANGELOG.md) for changes and the [roadmap](ROADMAP.md) for remaining acceptance and Phase 2 work.
 
 **Rollback requires [1.0.12](https://github.com/aindaco1/scheduler/releases/tag/v1.0.12) or a later compatible reader.** Keep the original encryption key, Worker identity, owner slug and Durable Object namespace. Existing records remain readable in place. Follow [encrypted record upgrades](OPERATIONS.md#encrypted-record-upgrades) on an older installation.

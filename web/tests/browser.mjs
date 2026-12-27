@@ -654,12 +654,26 @@ try {
     await page.locator('[data-setting="blackouts.1.scope"]').inputValue(),
     "all",
   );
-  await page
-    .locator('[data-setting="blackouts.1.start"]')
-    .fill("2026-09-18T09:00");
+  const startBlock = page.locator('[data-setting="blackouts.1.start"]');
+  await startBlock.fill("2026-03-08T02:30");
+  assert.match(
+    await startBlock.evaluate((el) => el.validationMessage),
+    /does not exist/,
+  );
+  await startBlock.fill("2027-11-07T01:30");
+  assert.match(
+    await startBlock.evaluate((el) => el.validationMessage),
+    /twice/,
+  );
+  const offset = page
+    .locator(".blackout-row")
+    .nth(1)
+    .locator("[data-occurrence]:visible");
+  await offset.selectOption("later");
+  assert.equal(await startBlock.evaluate((el) => el.validity.valid), true);
   await page
     .locator('[data-setting="blackouts.1.end"]')
-    .fill("2026-09-18T10:00");
+    .fill("2027-11-07T03:30");
   await page
     .locator('[data-setting="blackouts.1.scope"]')
     .selectOption("in-person");
@@ -705,7 +719,7 @@ try {
   );
   assert.equal(
     await page.locator('[data-setting="blackouts.1.start"]').inputValue(),
-    "2026-09-18T09:00",
+    "2027-11-07T01:30",
   );
   settingsConflict = true;
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -721,6 +735,10 @@ try {
     Date.parse(saved.settings.blackouts[0].end) -
       Date.parse(saved.settings.blackouts[0].start),
     25 * 3600_000,
+  );
+  assert.equal(
+    Date.parse(saved.settings.blackouts[1].start),
+    Date.parse("2027-11-07T08:30:00Z"),
   );
   assert.equal(saved.settings.blackouts[1].scope, "in-person");
   assert.equal(saved.settings.blackouts[2].scope, "in-person");
@@ -962,6 +980,35 @@ try {
   await page.locator("#tab-availability").click();
   await page.locator("#temporary > summary").click();
   await page.locator("[data-whole-scope]").selectOption("in-person");
+  // The saved second occurrence survives a round trip, including a reverted edit.
+  assert.equal(await offset.inputValue(), "later");
+  const saveButton = page.locator("[data-save]");
+  assert.equal(await saveButton.isDisabled(), true);
+  await startBlock.fill("2027-03-14T02:30");
+  assert.equal(await saveButton.isEnabled(), true);
+  await saveButton.click();
+  assert.equal(
+    await startBlock.evaluate((el) => document.activeElement === el),
+    true,
+  );
+  assert.equal(
+    Date.parse(saved.settings.blackouts[1].start),
+    Date.parse("2027-11-07T08:30:00Z"),
+  );
+  assert.match(
+    await startBlock.evaluate((el) => el.validationMessage),
+    /no existe/,
+  );
+  await startBlock.fill("2027-11-07T01:30");
+  assert.equal(await offset.inputValue(), "later");
+  assert.equal(await saveButton.isDisabled(), true);
+  await page.locator("[data-add-blackout]").click();
+  const added = page.locator(".blackout-row").last();
+  await added.locator("[data-datetime]").first().fill("2027-11-07T01:30");
+  assert.match(await added.innerText(), /se repite/);
+  await added.locator("[data-remove]").click();
+  assert.equal(await page.locator(".blackout-row").count(), 3);
+  assert.equal(await offset.inputValue(), "later");
   await axe("Spanish scoped blackouts mobile");
   assert.equal(
     await page.evaluate(
