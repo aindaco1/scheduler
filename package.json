@@ -56,7 +56,7 @@
     "sharp": "0.35.6",
     "typescript": "7.1.2",
     "vitest": "4.1.12",
-    "wrangler": "4.176.1"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "sharp": "$sharp",
